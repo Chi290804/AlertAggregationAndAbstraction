@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group
@@ -15,7 +19,7 @@ w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 omit_false_alarms = True
 min_alert_match_similarity_val = 0.3
 
-groups_dict = read_input.read_input(files, deltas, input_type)
+groups_dict = read_input.read_input(files, deltas, input_type, 0.0, enable_denoising=True)
 
 kb = KnowledgeBase()
 mam = MetaAlertManager(kb)

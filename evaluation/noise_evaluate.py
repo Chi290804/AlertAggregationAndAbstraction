@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group
@@ -19,16 +23,16 @@ train_only_same_labels = True
 min_alert_match_similarity = None # Set to None to use threshold
 min_group_match_similarity = 0.1
 
-noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # Avg number of false alarms per minute
+noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] Avg number of false alarms per minute
 
-with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/noise.txt', 'w') as cross_corr, open('data/out/noise/reductions.txt', 'w') as reduct, open('data/out/noise/noise_number_groups.txt', 'w') as num_groups_out:
+with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data/out/noise/non_overlap_noise.txt', 'w') as cross_corr, open('data/out/noise/non_overlap_reductions.txt', 'w') as reduct, open('data/out/noise/non_overlap_noise_number_groups.txt', 'w') as num_groups_out:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
   reduct.write('threshold,delta,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction\n')
   num_groups_out.write('threshold,delta,file,num_groups,noise\n')
   for noise in noises:
-    groups_dict = read_input.read_input(files, deltas, input_type, noise)
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True)
 
     min_alert_match_similarity_val = min_alert_match_similarity
     if min_alert_match_similarity_val is None:
@@ -171,7 +175,7 @@ with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/n
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(noise) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('data/out/noise/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open('data/out/noise/non_overlap_attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -185,7 +189,7 @@ with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/n
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('data/out/noise/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open('data/out/noise/non_overlap_confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','

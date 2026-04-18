@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group
@@ -16,7 +20,7 @@ omit_fp = True
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity_val = 0.2
 
-groups_dict = read_input.read_input(files, deltas, input_type)
+groups_dict = read_input.read_input(files, deltas, input_type, 0.0, enable_denoising=True)
 
 group_list = []
 for file_group_index, delta_dicts in groups_dict.items():
