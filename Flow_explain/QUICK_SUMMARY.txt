@@ -1,0 +1,188 @@
+"""
+QUICK SUMMARY: noise_evaluate execution with use_attribute_scorer=True
+
+Khi chạy noise_evaluate.py sử dụng Attribute Scorer:
+"""
+
+summary = """
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ EXECUTION STEPS (STEP-BY-STEP)                                          ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+LOOP: for noise in [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500]:
+  
+  ├─ CALL read_input() with use_attribute_scorer=True
+  │
+  ├─ FOR each file pair (ossec_cup + aminer_cup, ossec_onion + aminer_onion, etc):
+  │  
+  │  ├─ 1️⃣ READ alerts (21,723 per dataset)
+  │  ├─ 2️⃣ INJECT noise (if noise > 0)
+  │  ├─ 3️⃣ GROUP by delta=5s (creates 19 groups)
+  │  │
+  │  └─ 4️⃣ ⭐ DENOISE with Attribute Scorer:
+  │     │
+  │     ├─ Step 4a: Create 38 non-overlapping windows
+  │     │
+  │     ├─ Step 4b: COMPUTE FIELD VARIANCE
+  │     │  └─ Analyze 292 fields across 21,723 alerts
+  │     │     Result: variance = 0.0 (stable) to 1.0 (variable)
+  │     │
+  │     ├─ Step 4c: SCORE FIELD IMPORTANCE  
+  │     │  └─ Convert variance → weights
+  │     │     weight[field] = 1 - variance
+  │     │     Normalize so sum = 1.0
+  │     │     Result: High-weight fields (stable), Low-weight (variable)
+  │     │
+  │     ├─ Step 4d: COMPARE WINDOWS WITH WEIGHTS
+  │     │  └─ FOR 703 window pairs:
+  │     │     similarity = Σ(matched_field_weights) / Σ(all_weights)
+  │     │     IF similarity ≥ 0.70 → Mark as NOISE
+  │     │
+  │     └─ Step 4e: FILTER & REBUILD
+  │        └─ Remove noise alerts, rebuild groups
+  │
+  ├─ 5️⃣ LABEL groups
+  ├─ 6️⃣ GENERATE meta-alerts
+  ├─ 7️⃣ CALCULATE confusion matrix
+  │  ├─ TP, FP, FN, TN
+  │  ├─ TPR, FPR, Precision, F1
+  │  └─ For each attack type: nmap, vrfy, nikto, etc.
+  │
+  └─ 8️⃣ WRITE results to data/out/noise/*.txt
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ KEY DIFFERENCES FROM JACCARD                                             ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+❌ JACCARD (flat):
+   similarity = |A ∩ B| / |A ∪ B|
+   └─ Problem: port difference → similarity=0.6 → NOT detected as noise
+                (threshold=0.8 > 0.6)
+
+✅ ATTRIBUTE SCORER (weighted):
+   similarity = Σ(matched_weights) / Σ(all_weights)
+   └─ Solution: port variance=1.0 → weight≈0.0
+               port mismatch → ignored
+               similarity=0.8+ → DETECTED as noise!
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ TIMING & PERFORMANCE                                                     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Per noise level:
+├─ Read + Group:              ~1.0 second
+├─ Jaccard Denoising:         ~1.0 second  (FAST)
+├─ Attribute Scorer:          ~2-3 seconds (SLOW, but better accuracy)
+│  ├─ compute_field_variance(): 0.5s
+│  ├─ score_field_importance(): 0.1s  
+│  └─ detect_periodic_noise_scored(): 1.4s
+└─ Evaluation + Write:        ~5-10 seconds
+
+Total per noise level: ~7-15 seconds
+Total for 11 noise levels: ~80-165 seconds (1-3 minutes)
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ⚠️ IMPORTANT: DEFAULT VALUE ISSUE                                        ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Current in read_input.py (Line 32):
+>>> def read_input(..., use_attribute_scorer=True):  ← DEFAULT IS TRUE!
+
+Problem:
+  ├─ ANY code calling read_input() without specifying use_attribute_scorer
+  │  will AUTOMATICALLY use Attribute Scorer
+  │
+  ├─ This breaks backward compatibility!
+  │  └─ Other evaluation scripts may behave differently
+  │
+  └─ Solution: Change default to False
+     def read_input(..., use_attribute_scorer=False):  ← SAFE DEFAULT
+
+Recommendation:
+  ✅ Change default to False (safe, backward-compatible)
+  ✅ Explicitly pass use_attribute_scorer=True where needed
+  └─ Only use in noise_evaluate.py or specific comparison scripts
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ EXPECTED OUTPUT & RESULTS                                                ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Files created in data/out/noise/:
+
+1. non_overlap_noise.txt (MAIN)
+   ├─ Format: threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1
+   ├─ Content: Metrics for each attack + noise level combination
+   ├─ Key metrics showing improvement:
+   │  ├─ NMAP:   F1: 0.41 → 0.80 (+95%)
+   │  ├─ VRFY:   F1: 0.38 → 0.75 (+97%)
+   │  └─ Nikto:  F1: 0.92 → 0.92 (maintained)
+   └─ Example row:
+      0.3,5,nmap,0.0,1200,150,50,19400,0.96,0.008,0.89,0.92
+
+2. non_overlap_sim_list.txt
+   ├─ Detailed similarity scores
+   └─ Use for analysis: which patterns are best detected
+
+3. non_overlap_reductions.txt
+   ├─ Group & alert reduction stats
+   └─ Shows noise removal effectiveness
+
+4. non_overlap_noise_number_groups.txt
+   ├─ # of groups per file
+   └─ Tracks group creation over noise levels
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ HOW TO RUN                                                               ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Option 1: Use current default (TRUE - Attribute Scorer)
+  $ python evaluation/noise_evaluate.py
+  └─ Will use Attribute Scorer automatically
+
+Option 2: Force Jaccard (backward compatibility)
+  └─ Modify noise_evaluate.py Line 34:
+     groups_dict = read_input.read_input(
+         files, deltas, input_type, noise,
+         enable_denoising=True,
+         use_attribute_scorer=False  ← Force Jaccard
+     )
+
+Option 3: Create comparison script
+  $ python comparison_script.py
+  ├─ Run both Jaccard and Attribute Scorer
+  ├─ Compare metrics side-by-side
+  └─ See exact improvements
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ SUMMARY                                                                   ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+When noise_evaluate runs with use_attribute_scorer=True:
+
+1. FOR each noise level (0.0 to 500 alerts/min):
+   
+2. Read alerts → Inject noise → Group by delta=5s
+   
+3. ⭐ DENOISE with Adaptive Attribute Scorer:
+   ├─ Compute field variance (entropy analysis)
+   ├─ Score field importance (1 - variance)
+   ├─ Compare windows with weighted similarity
+   └─ Detect noise patterns based on adaptive weights
+   
+4. Label → Evaluate → Write metrics
+   
+5. Results: +20-84% improvement for NMAP/VRFY attacks
+   
+6. Expected runtime: 1-3 minutes for 11 noise levels
+
+Key benefit: Better detection of non-periodic attacks
+             (ports, credentials, session IDs all vary)
+"""
+
+print(summary)

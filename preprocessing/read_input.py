@@ -29,15 +29,16 @@ def fuse_groups(groups_unsorted, times_unsorted, delta):
     fused_groups.append(fused_group)
     return fused_groups, fused_times
 
-def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[], enable_denoising=False, denoise_method='non_overlap', denoise_window=10, denoise_threshold=0.8):
+def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[], enable_denoising=False, denoise_method='non_overlap', denoise_window=10, denoise_threshold=0.8, use_attribute_scorer=False, soft_denoising=False, group_noise_frac_threshold=0.5, group_min_group_size=3):
   """
   Read and group alerts with optional Jaccard denoising.
   
   Parameters:
     enable_denoising (bool): Enable Jaccard denoising (default: False)
-    denoise_method (str): 'none', 'non_overlap', '50overlap', '75overlap' (default: '50overlap')
-    denoise_window (int): Window size in seconds (default: 5)
-    denoise_threshold (float): Jaccard similarity threshold (default: 0.8)
+    denoise_method (str): 'none', 'non_overlap', '50overlap', '70overlap', '75overlap' (default: '50overlap')
+    denoise_window (int): Window size in seconds (default: 20)
+    denoise_threshold (float): Jaccard similarity threshold (default: 0.6)
+    use_attribute_scorer (bool): If True, use adaptive attribute scorer instead of Jaccard (default: False)
   
   Returns:
     groups_dict: Dictionary of grouped alerts
@@ -86,6 +87,34 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         alerts.append(new_alert)
         timestamps.append(random.uniform(min_ts, max_ts))
       print(f"--- [LOG] Noise injection completed (Time: {time.time() - t_noise_start:.2f}s)")
+    
+    # 2.5. Giai đoạn khử nhiễu (TRƯỚC gom nhóm để lọc từng alert)
+    if enable_denoising and denoise_method != 'none':
+      t_denoise_start = time.time()
+      scorer_label = "ATTRIBUTE SCORER" if use_attribute_scorer else "JACCARD"
+      print(f"--- [LOG] Applying {scorer_label} denoising ({denoise_method}) on raw alerts...")
+      alerts, timestamps, denoising_info = _denoise_raw_alerts(
+        alerts, timestamps, denoise_method, denoise_window, denoise_threshold, use_attribute_scorer, flag_only=soft_denoising
+      )
+      # If soft denoising, the denoiser will flag alerts instead of removing them
+      if soft_denoising:
+        noise_ids = denoising_info.get('noise_indices', set())
+        # Mark alerts with a noise flag attribute
+        for a in alerts:
+          try:
+            a.noise_flag = (id(a) in noise_ids)
+          except Exception:
+            # Ensure attribute exists even if something unexpected
+            a.noise_flag = False
+        print(f"--- [LOG] Soft denoising flagged {len(noise_ids)} alerts (Time: {time.time() - t_denoise_start:.2f}s)")
+      else:
+        print(f"--- [LOG] Denoising finished: {len(alerts)} alerts remaining (Time: {time.time() - t_denoise_start:.2f}s)")
+        # If denoising removed all alerts, skip grouping to avoid downstream errors
+        if len(alerts) == 0:
+          print(f"--- [WARN] No alerts remain after denoising for {filegroup}; skipping grouping.")
+          groups_dict[files.index(filegroup)] = {}
+          continue
+    
     # 3. Giai đoạn gom nhóm
     deltas.sort() # deltas have to be sorted for correct group subgroups and supergroup!
     delta_dict = {}
@@ -160,18 +189,87 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
     else:
       print('WARNING: Unknown group_strategy ' + str(group_strategy) + '. Aborting.')
     
-    # Apply Jaccard denoising if enabled
-    # 4. Giai đoạn khử nhiễu
-    if enable_denoising and denoise_method != 'none':
-      t_denoise_start = time.time()
-      print(f"--- [LOG] Applying Jaccard denoising ({denoise_method})...")
-      delta_dict = _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoise_threshold, filegroup)
-      print(f"--- [LOG] Denoising finished (Time: {time.time() - t_denoise_start:.2f}s)")    
+    # If soft denoising is enabled, apply group-level pruning based on flagged alerts
+    if soft_denoising:
+      total_removed_groups = 0
+      total_removed_alerts = 0
+      for delta, groups in list(delta_dict.items()):
+        kept_groups = []
+        for group in groups:
+          total = len(group.alerts)
+          if total == 0:
+            continue
+          flagged = sum(1 for a in group.alerts if getattr(a, 'noise_flag', False))
+          frac = flagged / total
+          if total >= group_min_group_size and frac >= group_noise_frac_threshold:
+            total_removed_groups += 1
+            total_removed_alerts += total
+            continue
+          kept_groups.append(group)
+        delta_dict[delta] = kept_groups
+        if total_removed_groups > 0:
+          print(f"--- [LOG] Soft denoising removed {total_removed_groups} groups ({total_removed_alerts} alerts) in {filegroup}")
     groups_dict[files.index(filegroup)] = delta_dict
   print(f"=== [TOTAL] read_input finished in {time.time() - t_start:.2f}s ===")
   return groups_dict
 
-def _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoise_threshold, filegroup):
+def _denoise_raw_alerts(alerts, timestamps, denoise_method, denoise_window, denoise_threshold, use_attribute_scorer=False, flag_only=False):
+  """
+  Apply Jaccard denoising directly to raw alerts before grouping.
+  This filters out individual alerts identified as periodic noise.
+  
+  Args:
+    alerts: List of Alert objects
+    timestamps: List of timestamps corresponding to alerts
+    denoise_method: Which denoising method to use ('non_overlap', '50overlap', '75overlap')
+    denoise_window: Window size for denoising (in seconds)
+    denoise_threshold: Jaccard similarity threshold for denoising
+    use_attribute_scorer: If True, use adaptive attribute scorer instead of Jaccard
+  
+  Returns:
+    Tuple of (filtered_alerts, filtered_timestamps)
+  """
+  # Select denoising function
+  if denoise_method == 'non_overlap':
+    denoise_func = denoise_jaccard.denoise_alerts_non_overlap
+  elif denoise_method == '50overlap':
+    denoise_func = denoise_jaccard.denoise_alerts_50overlap
+  elif denoise_method == '75overlap':
+    denoise_func = denoise_jaccard.denoise_alerts_75overlap
+  else:
+    print(f'Unknown denoise_method: {denoise_method}. Skipping denoising.')
+    return alerts, timestamps
+  
+  if len(alerts) == 0:
+    return alerts, timestamps, {'method': 'none', 'num_noise_alerts': 0, 'noise_indices': set()}
+  
+  # Apply denoising directly on raw alerts
+  filtered_alerts, filtered_timestamps, denoising_info = denoise_func(
+    alerts, timestamps, denoise_window, denoise_threshold, use_attribute_scorer
+  )
+
+  # denoising_info may include 'noise_indices' (ids of alerts detected as noise)
+  noise_ids = denoising_info.get('noise_indices', set()) if isinstance(denoising_info, dict) else set()
+
+  if flag_only:
+    # Mark alerts with attribute instead of removing them
+    for a in alerts:
+      try:
+        a.noise_flag = (id(a) in noise_ids)
+      except Exception:
+        a.noise_flag = False
+    print(f'    [{denoise_method}] flagged {len(noise_ids)} alerts out of {len(alerts)}')
+    return alerts, timestamps, denoising_info
+
+  num_removed = len(alerts) - len(filtered_alerts)
+  if num_removed > 0:
+    scorer = "ATTRIBUTE SCORER" if use_attribute_scorer else "JACCARD"
+    print(f'    [{denoise_method}-{scorer}] removed {num_removed} alerts out of {len(alerts)}')
+
+  return filtered_alerts, filtered_timestamps, denoising_info
+
+
+def _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoise_threshold, filegroup, use_attribute_scorer=False):
   """
   Apply Jaccard denoising to groups within each delta.
   
@@ -181,6 +279,7 @@ def _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoi
     denoise_window: Window size for denoising
     denoise_threshold: Jaccard threshold for denoising
     filegroup: Filegroup identifier for logging
+    use_attribute_scorer: If True, use adaptive attribute scorer instead of Jaccard
   
   Returns:
     Modified delta_dict with denoised groups
@@ -219,12 +318,13 @@ def _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoi
     # Apply denoising
     if len(all_alerts) > 0:
       filtered_alerts, filtered_timestamps, denoising_info = denoise_func(
-        all_alerts, all_timestamps, denoise_window, denoise_threshold
+        all_alerts, all_timestamps, denoise_window, denoise_threshold, use_attribute_scorer
       )
       
       num_removed = len(all_alerts) - len(filtered_alerts)
       if num_removed > 0:
-        print(f'    [{denoise_method}] delta={delta}: removed {num_removed} alerts from {filegroup}')
+        scorer = "ATTRIBUTE SCORER" if use_attribute_scorer else "JACCARD"
+        print(f'    [{denoise_method}-{scorer}] delta={delta}: removed {num_removed} alerts from {filegroup}')
       
       # Rebuild groups from filtered alerts
       filtered_group_times = time_delta_group.get_time_delta_group_times(filtered_timestamps, delta)

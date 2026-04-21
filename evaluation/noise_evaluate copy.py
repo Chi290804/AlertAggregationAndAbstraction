@@ -7,6 +7,7 @@ from preprocessing import read_input
 from clustering import time_delta_group
 from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
+import csv
 
 files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
 input_type = None
@@ -26,11 +27,11 @@ min_group_match_similarity = 0.1
 # Jaccard experiment grid (edit these lists to run more combinations)
 # `jwindows` are window sizes (seconds) used by the Jaccard sliding windows
 # `jthresholds` are Jaccard similarity thresholds to mark windows as periodic/noise
-jwindows = [10, 20, 30]
+jwindows = [5, 10, 20, 30]
 jthresholds = [0.5, 0.6, 0.7, 0.8, 0.9]
 
 
-def process_groups(groups_dict, sim_out, cross_corr, reduct, num_groups_out, noise, include_j=False, jwindow=None, jthreshold=None, prefix='non_overlap'):
+def process_groups(groups_dict, sim_out, cross_corr, reduct, num_groups_out, noise, include_j=False, jwindow=None, jthreshold=None, denoise_method='50overlap', use_attribute_scorer=True):
   """
   Process grouped alerts (training + testing) and write evaluation outputs.
 
@@ -40,7 +41,8 @@ def process_groups(groups_dict, sim_out, cross_corr, reduct, num_groups_out, noi
     noise: current noise level (float)
     include_j: whether to include jwindow/jthreshold columns in outputs
     jwindow, jthreshold: values to write when include_j is True
-    prefix: prefix used for debug/logging
+    denoise_method: the denoising method used
+    use_attribute_scorer: whether to use the attribute scorer
   """
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
 
@@ -189,9 +191,9 @@ def process_groups(groups_dict, sim_out, cross_corr, reduct, num_groups_out, noi
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(noise) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
 
-noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] Avg number of false alarms per minute
+noises = [5, 10, 50, 100, 500] # [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] Avg number of false alarms per minute
 
-with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data/out/noise/non_overlap_noise.txt', 'w') as cross_corr, open('data/out/noise/non_overlap_reductions.txt', 'w') as reduct, open('data/out/noise/non_overlap_noise_number_groups.txt', 'w') as num_groups_out, open('data/out/grid_jaccard_noise/jaccard_sim_list.txt', 'w') as sim_out_j, open('data/out/grid_jaccard_noise/jaccard_noise.txt', 'w') as cross_corr_j, open('data/out/grid_jaccard_noise/jaccard_reductions.txt', 'w') as reduct_j, open('data/out/grid_jaccard_noise/jaccard_noise_number_groups.txt', 'w') as num_groups_out_j:
+with open('data/out/grid_jaccard_noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data/out/grid_jaccard_noise/non_overlap_noise.txt', 'w') as cross_corr, open('data/out/grid_jaccard_noise/non_overlap_reductions.txt', 'w') as reduct, open('data/out/grid_jaccard_noise/non_overlap_noise_number_groups.txt', 'w') as num_groups_out, open('data/out/grid_jaccard_noise/jaccard_sim_list.txt', 'w') as sim_out_j, open('data/out/grid_jaccard_noise/jaccard_noise.txt', 'w') as cross_corr_j, open('data/out/grid_jaccard_noise/jaccard_reductions.txt', 'w') as reduct_j, open('data/out/grid_jaccard_noise/jaccard_noise_number_groups.txt', 'w') as num_groups_out_j, open('data/out/noise/attributes_weight.csv', 'w', newline='', encoding='utf-8') as attr_out:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
@@ -203,8 +205,43 @@ with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data
   sim_out_j.write('threshold,delta,jwindow,jthreshold,label,prediction,correct,group_id,similarity\n')
   reduct_j.write('threshold,delta,jwindow,jthreshold,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction\n')
   num_groups_out_j.write('threshold,delta,file,num_groups,noise,jwindow,jthreshold\n')
+  attr_writer = csv.writer(attr_out)
+  attr_writer.writerow(['noise', 'field', 'weight', 'alerts_with_field', 'total_alerts', 'fraction', 'unique_values', 'entropy', 'variance'])
   for noise in noises:
-    groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True, denoise_method='non_overlap')
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True)
+
+    # Compute global field importance weights from collected alerts and use them
+    # as similarity weights to emphasize discriminative fields.
+    from preprocessing import denoise_jaccard as dj
+    all_alerts = []
+    for file_idx, delta_dict in groups_dict.items():
+      for delta, groups in delta_dict.items():
+        for g in groups:
+          for alert in g.alerts:
+            all_alerts.append(alert)
+    field_variance = dj.compute_field_variance(all_alerts)
+    field_weights = dj.score_field_importance(field_variance)
+    for ts_k in ['timestamp', 'Timestamp', 'timestamps', 'Timestamps']:
+      if ts_k in field_weights:
+        field_weights[ts_k] = 0.0
+    w = field_weights
+
+    # Write attributes stats for this noise level
+    total_alerts_count = len(all_alerts)
+    field_counts = {}
+    for alert in all_alerts:
+      flat = dj.flatten_alert(alert)
+      keys = set([k for k, v in flat])
+      for k in keys:
+        field_counts[k] = field_counts.get(k, 0) + 1
+    for field, weight in sorted(field_weights.items(), key=lambda kv: kv[1], reverse=True):
+      stats = field_variance.get(field, {})
+      unique_count = stats.get('unique_count', 0)
+      entropy = stats.get('entropy', 0.0)
+      variance = stats.get('variance', 0.0)
+      count = field_counts.get(field, 0)
+      fraction = count / total_alerts_count if total_alerts_count > 0 else 0.0
+      attr_writer.writerow([noise, field, f'{weight:.9f}', count, total_alerts_count, f'{fraction:.6f}', unique_count, f'{entropy:.6f}', f'{variance:.6f}'])
 
     min_alert_match_similarity_val = min_alert_match_similarity
     if min_alert_match_similarity_val is None:
@@ -347,7 +384,7 @@ with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(noise) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('data/out/noise/non_overlap_attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open('data/out/grid_jaccard_noise/non_overlap_attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -361,7 +398,7 @@ with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('data/out/noise/non_overlap_confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open('data/out/grid_jaccard_noise/non_overlap_confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','
@@ -376,7 +413,7 @@ with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data
     for jwin in jwindows:
       for jthr in jthresholds:
         print(f"--- [LOG] Running Jaccard grid: window={jwin}, threshold={jthr} for noise={noise}")
-        groups_dict_j = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True, denoise_method='non_overlap', denoise_window=jwin, denoise_threshold=jthr)
+        groups_dict_j = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True, denoise_window=jwin, denoise_threshold=jthr)
         # process and write results including jwindow/jthreshold columns
-        process_groups(groups_dict_j, sim_out_j, cross_corr_j, reduct_j, num_groups_out_j, noise, include_j=True, jwindow=jwin, jthreshold=jthr, prefix='jaccard')
+        process_groups(groups_dict_j, sim_out_j, cross_corr_j, reduct_j, num_groups_out_j, noise, include_j=True, jwindow=jwin, jthreshold=jthr)
 

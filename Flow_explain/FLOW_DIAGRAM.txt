@@ -1,0 +1,71 @@
+"""
+Visual flow diagram for noise_evaluate with Attribute Scorer
+"""
+
+# Mermaid diagram showing the execution flow
+
+mermaid_diagram = """
+graph TD
+    A["📌 noise_evaluate.py<br/>FOR noise in [0.0, 0.01, 0.05, ..., 500]"]
+    A -->|Pass noise level| B["🟢 read_input()<br/>enable_denoising=True<br/>use_attribute_scorer=True"]
+    
+    B -->|FOR each file pair| C["📂 File 0: ossec_cup + aminer_cup<br/>21,723 alerts"]
+    
+    C -->|Step 1| D["📖 Read + Parse files"]
+    D -->|Result| E["✓ 21,723 alerts loaded"]
+    
+    E -->|Step 2| F["💉 Inject Noise<br/>Add fake alerts"]
+    F -->|if noise > 0| G["✓ Total alerts = 21,723 + injected"]
+    
+    G -->|Step 3| H["📊 Group by delta=5s<br/>time_delta_group"]
+    H -->|Result| I["✓ 19 groups created"]
+    
+    I -->|Step 4 ⭐| J["🔵 _apply_denoising_to_groups<br/>use_attribute_scorer=True"]
+    
+    J -->|FOR each delta| K["Flatten all alerts<br/>21,723 alerts"]
+    K -->|CALL| L["🟣 denoise_alerts_non_overlap<br/>use_attribute_scorer=True"]
+    
+    L -->|4a| M["🟠 create_windows_non_overlap<br/>5-sec windows"]
+    M -->|Result| N["✓ 38 windows"]
+    
+    N -->|4b| O{"use_attribute_scorer<br/>== True?"}
+    
+    O -->|YES ✓| P["⚙️ ADAPTIVE SCORING PIPELINE"]
+    
+    P -->|Step 1| Q["📈 compute_field_variance<br/>292 fields"]
+    Q -->|Entropy analysis| R["variance = -Σp×log₂p / log₂unique<br/>Result: variance dict"]
+    
+    R -->|Step 2| S["⚖️ score_field_importance<br/>weight = 1 - variance"]
+    S -->|Normalize| T["Σweights = 1.0<br/>Result: weights dict"]
+    
+    T -->|Step 3| U["🔄 detect_periodic_noise_scored<br/>Compare 38 windows"]
+    U -->|For 703 pairs| V["weighted_similarity =<br/>Σmatched_weights / Σtotal_weights"]
+    
+    V -->|IF similarity ≥ 0.70| W["🚨 Mark as NOISE<br/>noise_indices.add ids"]
+    
+    W -->|Step 4| X["🧹 Filter alerts<br/>Remove noise"]
+    X -->|Result| Y["✓ filtered_alerts<br/>filtered_timestamps"]
+    
+    Y -->|Rebuild| Z["🔨 Rebuild groups<br/>from filtered alerts"]
+    
+    Z -->|Return| AA["✓ Updated delta_dict[5]"]
+    
+    AA -->|Back to main| AB["CONTINUE EVALUATION:<br/>Label groups<br/>Generate meta-alerts<br/>Calculate metrics"]
+    
+    AB -->|Output| AC["📊 Write results<br/>data/out/noise/"]
+    
+    O -->|NO| AD["Fallback to JACCARD<br/>flat similarity"]
+    
+    style P fill:#90EE90
+    style Q fill:#87CEEB
+    style S fill:#87CEEB
+    style U fill:#87CEEB
+    style V fill:#FFB6C1
+    style W fill:#FFB6C1
+    style N fill:#FFE4B5
+    style AC fill:#FFD700
+"""
+
+print("EXECUTION FLOW DIAGRAM:")
+print("=" * 80)
+print(mermaid_diagram)

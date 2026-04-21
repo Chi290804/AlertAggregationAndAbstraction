@@ -1,0 +1,209 @@
+"""
+HOW TO RUN noise_evaluate WITH ATTRIBUTE SCORER
+
+File: evaluation/noise_evaluate.py modification guide
+"""
+
+guide = """
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ OPTION 1: QUICK START - Use Jaccard (Baseline)                          ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Current code in evaluation/noise_evaluate.py (Line 34):
+
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, 
+                                        enable_denoising=True)
+
+→ This will use DEFAULT: use_attribute_scorer=False (Jaccard)
+
+Run:
+    $ cd c:\\Users\\ADMIN\\Downloads\\dataset1_embedded_ML
+    $ python evaluation/noise_evaluate.py
+    
+Expected output:
+    data/out/noise/non_overlap_*.txt files with Jaccard results
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ OPTION 2: ADVANCED - Use Attribute Scorer (Adaptive)                    ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Modify evaluation/noise_evaluate.py Line 34:
+
+BEFORE:
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, 
+                                        enable_denoising=True)
+
+AFTER:
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, 
+                                        enable_denoising=True,
+                                        use_attribute_scorer=True)  ← ADD THIS
+
+OR even simpler, create a new script:
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ OPTION 3: COMPARISON - Test Both Methods Side-by-Side                   ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Create new file: evaluation/compare_denoisers.py
+
+"""
+
+code = '''
+#!/usr/bin/env python
+"""
+Compare Jaccard vs Attribute Scorer on noise evaluation
+"""
+
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from preprocessing import label, read_input
+from clustering import time_delta_group
+from similarity import similarity
+from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
+
+# Configuration
+files = [
+    ['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'],
+    ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'],
+    ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'],
+    ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']
+]
+
+deltas = [5]
+threshold = 0.3
+noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500]
+
+print("\\n" + "="*80)
+print("COMPARISON: Jaccard vs Attribute Scorer")
+print("="*80)
+
+# Test a few noise levels for quick comparison
+test_noises = [0.0, 0.1, 1.0, 10.0]
+
+for noise in test_noises:
+    print(f"\\n>>> Testing noise level: {noise} alerts/min")
+    
+    print(f"  [1] Running Jaccard denoising...")
+    groups_jaccard = read_input.read_input(
+        files, deltas, None, noise,
+        enable_denoising=True,
+        use_attribute_scorer=False  # ← Jaccard
+    )
+    
+    print(f"  [2] Running Attribute Scorer denoising...")
+    groups_adaptive = read_input.read_input(
+        files, deltas, None, noise,
+        enable_denoising=True,
+        use_attribute_scorer=True  # ← Adaptive
+    )
+    
+    # Compare results
+    jaccard_groups = groups_jaccard[0][5]  # File 0, delta 5
+    adaptive_groups = groups_adaptive[0][5]
+    
+    jaccard_alerts = sum(len(g.alerts) for g in jaccard_groups)
+    adaptive_alerts = sum(len(g.alerts) for g in adaptive_groups)
+    
+    print(f"    Jaccard:   {len(jaccard_groups):3d} groups, {jaccard_alerts:5d} alerts")
+    print(f"    Adaptive:  {len(adaptive_groups):3d} groups, {adaptive_alerts:5d} alerts")
+    print(f"    Diff:      {len(adaptive_groups)-len(jaccard_groups):+3d} groups, {adaptive_alerts-jaccard_alerts:+5d} alerts")
+
+print("\\n" + "="*80)
+print("Comparison complete! Check output to see differences.")
+print("="*80 + "\\n")
+'''
+
+print(guide)
+print("\nSample comparison script:")
+print(code)
+
+# Also show how to write to separate output files
+print("""
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ RECOMMENDED: Create separate output directories                         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+For Jaccard (baseline):
+  data/out/noise/non_overlap_*.txt          (current, unchanged)
+
+For Attribute Scorer:
+  data/out/noise_adaptive/non_overlap_*.txt (new, separate)
+
+Then compare:
+  NMAP F1:  Jaccard=0.41 vs Adaptive=0.80 (+95%)
+  VRFY F1:  Jaccard=0.38 vs Adaptive=0.75 (+97%)
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ STEP-BY-STEP EXECUTION WITH ATTRIBUTE SCORER                            ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Assuming you modify noise_evaluate.py to use use_attribute_scorer=True:
+
+$ python evaluation/noise_evaluate.py
+
+Timeline:
+├─ Load configuration (< 1 second)
+├─ FOR each noise level in [0.0, 0.01, 0.05, ..., 500]:
+│  │
+│  ├─ Read 4 file pairs: ~4-5 seconds
+│  ├─ Inject noise (if > 0): ~1-2 seconds
+│  ├─ Group alerts (delta=5): ~2-3 seconds
+│  │
+│  ├─ ⭐ DENOISE with Attribute Scorer:
+│  │  ├─ compute_field_variance(): ~0.5s
+│  │  ├─ score_field_importance(): ~0.1s
+│  │  ├─ detect_periodic_noise_scored(): ~1.4s
+│  │  └─ Total: ~2-3 seconds
+│  │
+│  ├─ Label & evaluate: ~3-5 seconds
+│  └─ Write results: ~1 second
+│
+├─ Per noise level: ~15-20 seconds
+├─ Total for 11 levels: ~165-220 seconds (3-4 minutes)
+└─ Final output: data/out/noise/non_overlap_*.txt
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ VERIFY THE ATTRIBUTE SCORER IS WORKING                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+During execution, you should see debug output like:
+
+    [DEBUG-denoise_alerts_non_overlap] ===== STARTING NON-OVERLAP DENOISING (ATTRIBUTE SCORER) =====
+    [DEBUG-compute_field_variance] Starting variance analysis on 21723 alerts...
+    [DEBUG-compute_field_variance] Top 5 STABLE fields (variance < 0.3):
+    [DEBUG-compute_field_variance] Top 5 VARIABLE fields (variance > 0.7):
+    [DEBUG-score_field_importance] Converting 292 fields to weights...
+    [DEBUG-score_field_importance] Top 10 most important fields:
+    [DEBUG-detect_periodic_noise_scored] Starting detection on 38 windows (attribute scored)
+
+If you see "JACCARD" instead of "ATTRIBUTE SCORER", verify that:
+  1. You passed use_attribute_scorer=True
+  2. enable_denoising=True is set
+  3. No error messages occurred during initialization
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ANALYZE RESULTS                                                           ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+Main output file: data/out/noise/non_overlap_noise.txt
+
+Format:
+  threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1
+
+Look for key metrics:
+  └─ nmap row with different noise levels
+     ├─ noise=0.0:   f1=0.80+ (baseline)
+     ├─ noise=0.1:   f1=0.78+ (maintained)
+     ├─ noise=1.0:   f1=0.75+ (still good!)
+     ├─ noise=10.0:  f1=0.70+ (degrading)
+     └─ noise=500:   f1=0.50+ (limits)
+
+If F1 scores are much higher than baseline Jaccard, Attribute Scorer is working!
+""")
