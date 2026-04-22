@@ -19,6 +19,8 @@ import sys
 import os
 import time
 import csv
+import random
+from itertools import product
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -156,11 +158,17 @@ if __name__ == '__main__':
   # Parameter grid (adjust as needed)
   denoise_methods = ['non_overlap', '50overlap', '75overlap']
   denoise_windows = [5, 10, 20]
-  denoise_thresholds = [0.1, 0.2, 0.3, 0.6, 0.7, 0.8]
+  denoise_thresholds = [0.5, 0.6, 0.7, 0.8]
   use_attribute_options = [False, True]
   soft_options = [True, False]
   group_noise_frac_thresholds = [0.3, 0.5, 0.7]
   group_min_group_sizes = [1, 3, 5]
+
+  # Search strategy: 'grid' for exhaustive grid search, 'random' for random search.
+  # Random search samples `random_iterations` unique parameter combinations (excluding already-completed).
+  search_strategy = 'random'  # 'grid' or 'random'
+  random_iterations = 200
+  random_seed = 42
 
   os.makedirs('data/out/noise', exist_ok=True)
   out_csv = 'data/out/noise/denoise_sweep_summary.csv'
@@ -216,59 +224,84 @@ if __name__ == '__main__':
     if not file_exists:
       writer.writerow(header)
 
-    total_runs = len(denoise_methods)*len(denoise_windows)*len(denoise_thresholds)*len(use_attribute_options)*len(soft_options)*len(group_noise_frac_thresholds)*len(group_min_group_sizes)*len(noises)
+    # Build parameter iterator according to chosen strategy
+    if search_strategy == 'grid':
+      total_runs = len(denoise_methods)*len(denoise_windows)*len(denoise_thresholds)*len(use_attribute_options)*len(soft_options)*len(group_noise_frac_thresholds)*len(group_min_group_sizes)*len(noises)
+      param_iter = product(denoise_methods, denoise_windows, denoise_thresholds, use_attribute_options, soft_options, group_noise_frac_thresholds, group_min_group_sizes, noises)
+    else:
+      random.seed(random_seed)
+      total_runs = random_iterations
+      # Generate up to `random_iterations` unique configs not already completed
+      param_iter = []
+      generated = set()
+      attempts = 0
+      max_attempts = random_iterations * 10
+      while len(param_iter) < random_iterations and attempts < max_attempts:
+        attempts += 1
+        method = random.choice(denoise_methods)
+        window = random.choice(denoise_windows)
+        dth = random.choice(denoise_thresholds)
+        use_attr = random.choice(use_attribute_options)
+        soft = random.choice(soft_options)
+        group_noise_frac_threshold = random.choice(group_noise_frac_thresholds)
+        group_min_group_size = random.choice(group_min_group_sizes)
+        noise = random.choice(noises)
+        try:
+          key_typed = (method, int(window), float(dth), bool(use_attr), bool(soft), float(group_noise_frac_threshold), int(group_min_group_size), float(noise))
+        except Exception:
+          key_typed = (method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise)
+        if key_typed in completed or key_typed in generated:
+          continue
+        generated.add(key_typed)
+        param_iter.append((method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise))
+      if len(param_iter) < random_iterations:
+        print(f"Warning: generated only {len(param_iter)} unique random configs (requested {random_iterations})", flush=True)
     run_idx = 0
     start_all = time.time()
-    for method in denoise_methods:
-      for window in denoise_windows:
-        for dth in denoise_thresholds:
-          for use_attr in use_attribute_options:
-            for soft in soft_options:
-              for group_noise_frac_threshold in group_noise_frac_thresholds:
-                for group_min_group_size in group_min_group_sizes:
-                  for noise in noises:
-                    run_idx += 1
-                    # create a typed key for comparison with completed set
-                    try:
-                      key = (method, int(window), float(dth), bool(use_attr), bool(soft), float(group_noise_frac_threshold), int(group_min_group_size), float(noise))
-                    except Exception:
-                      key = (method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise)
+    for entry in param_iter:
+      method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise = entry
+      run_idx += 1
+      # create a typed key for comparison with completed set
+      try:
+        key = (method, int(window), float(dth), bool(use_attr), bool(soft), float(group_noise_frac_threshold), int(group_min_group_size), float(noise))
+      except Exception:
+        key = (method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise)
 
-                    if key in completed:
-                      print(f"[Sweep {run_idx}/{total_runs}] SKIP already done: method={method} window={window} thr={dth} attr={use_attr} soft={soft} grp_frac={group_noise_frac_threshold} grp_min={group_min_group_size} noise={noise}", flush=True)
-                      continue
+      if key in completed:
+        print(f"[Sweep {run_idx}/{total_runs}] SKIP already done: method={method} window={window} thr={dth} attr={use_attr} soft={soft} grp_frac={group_noise_frac_threshold} grp_min={group_min_group_size} noise={noise}", flush=True)
+        continue
 
-                    print(f"[Sweep {run_idx}/{total_runs}] method={method} window={window} thr={dth} attr={use_attr} soft={soft} grp_frac={group_noise_frac_threshold} grp_min={group_min_group_size} noise={noise}", flush=True)
-                    try:
-                      t0 = time.time()
-                      groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True, denoise_method=method, denoise_window=window, denoise_threshold=dth, use_attribute_scorer=use_attr, soft_denoising=soft, group_noise_frac_threshold=group_noise_frac_threshold, group_min_group_size=group_min_group_size)
+      print(f"[Sweep {run_idx}/{total_runs}] method={method} window={window} thr={dth} attr={use_attr} soft={soft} grp_frac={group_noise_frac_threshold} grp_min={group_min_group_size} noise={noise}", flush=True)
+      try:
+        t0 = time.time()
+        groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True, denoise_method=method, denoise_window=window, denoise_threshold=dth, use_attribute_scorer=use_attr, soft_denoising=soft, group_noise_frac_threshold=group_noise_frac_threshold, group_min_group_size=group_min_group_size)
 
-                      # Compute field importance weights from all alerts
-                      all_alerts = []
-                      for file_idx, delta_dict in groups_dict.items():
-                        for delta_key, groups in delta_dict.items():
-                          for g in groups:
-                            for alert in g.alerts:
-                              all_alerts.append(alert)
-                      field_variance = dj.compute_field_variance(all_alerts)
-                      field_weights = dj.score_field_importance(field_variance)
-                      # Keep timestamp-like keys at zero weight
-                      for ts_k in ['timestamp', 'Timestamp', 'timestamps', 'Timestamps']:
-                        if ts_k in field_weights:
-                          field_weights[ts_k] = 0.0
-                      # Override global w used by matching
-                      w = field_weights
+        # Compute field importance weights from all alerts
+        all_alerts = []
+        for file_idx, delta_dict in groups_dict.items():
+          for delta_key, groups in delta_dict.items():
+            for g in groups:
+              for alert in g.alerts:
+                all_alerts.append(alert)
+        field_variance = dj.compute_field_variance(all_alerts)
+        field_weights = dj.score_field_importance(field_variance)
+        # Keep timestamp-like keys at zero weight
+        for ts_k in ['timestamp', 'Timestamp', 'timestamps', 'Timestamps']:
+          if ts_k in field_weights:
+            field_weights[ts_k] = 0.0
+        # Override global w used by matching
+        w = field_weights
 
-                      # export to compute metrics
-                      results = compute_metrics_from_groups(groups_dict, files, deltas, threshold, min_alert_match_similarity_val, max_val_limit, min_key_occurrence, min_val_occurrence, bag_limit, alignment_weight)
-                      # write per-delta rows (deltas usually single)
-                      for delta_key, stats in results.items():
-                        writer.writerow([method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise, delta_key, f"{stats['macro_f1']:.6f}", f"{stats['macro_prec']:.6f}", f"{stats['macro_rec']:.6f}", stats['total_groups'], stats['total_alerts']])
-                        f.flush()
-                      # mark as completed so restarts skip it
-                      completed.add(key)
-                      print(f"  -> done in {time.time()-t0:.2f}s; macro_f1={results[deltas[0]]['macro_f1']:.4f}", flush=True)
-                    except Exception as e:
-                      print(f"  ERROR for config method={method} window={window} thr={dth} attr={use_attr} soft={soft} noise={noise}: {e}", flush=True)
+        # export to compute metrics
+        results = compute_metrics_from_groups(groups_dict, files, deltas, threshold, min_alert_match_similarity_val, max_val_limit, min_key_occurrence, min_val_occurrence, bag_limit, alignment_weight)
+        # write per-delta rows (deltas usually single)
+        for delta_key, stats in results.items():
+          writer.writerow([method, window, dth, use_attr, soft, group_noise_frac_threshold, group_min_group_size, noise, delta_key, f"{stats['macro_f1']:.6f}", f"{stats['macro_prec']:.6f}", f"{stats['macro_rec']:.6f}", stats['total_groups'], stats['total_alerts']])
+          f.flush()
+        # mark as completed so restarts skip it
+        completed.add(key)
+        print(f"  -> done in {time.time()-t0:.2f}s; macro_f1={results[deltas[0]]['macro_f1']:.4f}", flush=True)
+      except Exception as e:
+        print(f"  ERROR for config method={method} window={window} thr={dth} attr={use_attr} soft={soft} noise={noise}: {e}", flush=True)
 
     print(f"Sweep complete in {time.time()-start_all:.2f}s. Summary written to {out_csv}")
