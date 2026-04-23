@@ -48,17 +48,17 @@ def jaccard_similarity(set1, set2):
     """
     if len(set1) == 0 and len(set2) == 0:
         result = 1.0
-        print(f"        [DEBUG-jaccard_similarity] Both sets empty, returning 1.0")
+        # print(f"        [DEBUG-jaccard_similarity] Both sets empty, returning 1.0")
         return result
     if len(set1) == 0 or len(set2) == 0:
         result = 0.0
-        print(f"        [DEBUG-jaccard_similarity] One set empty: |set1|={len(set1)}, |set2|={len(set2)}, returning 0.0")
+        # print(f"        [DEBUG-jaccard_similarity] One set empty: |set1|={len(set1)}, |set2|={len(set2)}, returning 0.0")
         return result
     
     intersection = len(set1 & set2)
     union = len(set1 | set2)
     result = intersection / union if union > 0 else 0.0
-    print(f"        [DEBUG-jaccard_similarity] |set1|={len(set1)}, |set2|={len(set2)}, |intersection|={intersection}, |union|={union}, similarity={result:.4f}")
+    # print(f"        [DEBUG-jaccard_similarity] |set1|={len(set1)}, |set2|={len(set2)}, |intersection|={intersection}, |union|={union}, similarity={result:.4f}")
     return result
 
 
@@ -245,6 +245,130 @@ def detect_periodic_noise(windows, jaccard_threshold=0.8):
     print(f"      [DEBUG-detect_periodic_noise] Compared {pair_count} pairs, found {noise_pair_count} noise pairs")
     print(f"      [DEBUG-detect_periodic_noise] Total unique noise alert IDs: {len(noise_indices)}")
     return noise_indices
+
+
+def split_groups_by_cohesion(groups, threshold_min=0.3, split_threshold=None, min_subgroup_size=2):
+    """
+    For each Group in `groups`, compute the average pairwise Jaccard similarity
+    between all alerts in the group (Cohesion). If Cohesion < threshold_min,
+    split the group into connected components where edges exist for pairs with
+    similarity >= split_threshold. Components with size < min_subgroup_size are
+    marked as noise (alerts removed).
+
+    Returns: (new_groups, noise_alerts)
+      - new_groups: list of Group objects (possibly same as input for cohesive groups)
+      - noise_alerts: list of Alert objects that were marked as noise (removed)
+    """
+    if split_threshold is None:
+        split_threshold = threshold_min
+
+    # Lazy import to avoid circular import problems at module-import time
+    try:
+        from clustering.objects import Group
+    except Exception:
+        Group = None
+
+    print(f"      [COHESION-START] split_groups_by_cohesion: groups={len(groups)}, threshold_min={threshold_min}, split_threshold={split_threshold}, min_subgroup_size={min_subgroup_size}")
+
+    new_groups = []
+    noise_alerts = []
+
+    for group in groups:
+        t_group_start = time.time()
+        n = len(group.alerts)
+        gid = getattr(group, 'id', 'N/A')
+        print(f"      [COHESION] Processing Group {gid}: size={n}")
+
+        if n < 2:
+            print(f"      [COHESION] Group {gid}: too small (n<{2}), keeping as-is")
+            new_groups.append(group)
+            continue
+
+        if n > 200:
+            print(f"      [COHESION] Group {gid}: large group (n={n}), O(n^2) pairwise compute may be slow")
+
+        # Precompute flattened sets for each alert
+        t_flat_start = time.time()
+        sets = [flatten_alert(alert) for alert in group.alerts]
+        t_flat = time.time() - t_flat_start
+
+        # Pairwise similarities
+        sims = [[0.0] * n for _ in range(n)]
+        sum_sim = 0.0
+        pair_cnt = 0
+        t_sims_start = time.time()
+        for i in range(n):
+            for j in range(i + 1, n):
+                s = jaccard_similarity(sets[i], sets[j])
+                sims[i][j] = s
+                sims[j][i] = s
+                sum_sim += s
+                pair_cnt += 1
+        t_sims = time.time() - t_sims_start
+
+        cohesion = (sum_sim / pair_cnt) if pair_cnt > 0 else 1.0
+        print(f"      [COHESION] Group {gid}: cohesion={cohesion:.4f} (flatten={t_flat:.3f}s, pairs={t_sims:.3f}s)")
+
+        if cohesion >= threshold_min:
+            # Group is cohesive enough; keep as-is
+            print(f"      [COHESION] Group {gid}: cohesive (>= {threshold_min}), kept")
+            new_groups.append(group)
+            continue
+
+        # Split group into components based on split_threshold
+        adj = {i: set() for i in range(n)}
+        for i in range(n):
+            for j in range(i + 1, n):
+                if sims[i][j] >= split_threshold:
+                    adj[i].add(j)
+                    adj[j].add(i)
+
+        visited = set()
+        components = []
+        for i in range(n):
+            if i in visited:
+                continue
+            stack = [i]
+            comp = []
+            while stack:
+                u = stack.pop()
+                if u in visited:
+                    continue
+                visited.add(u)
+                comp.append(u)
+                for v in adj[u]:
+                    if v not in visited:
+                        stack.append(v)
+            components.append(comp)
+
+        comp_sizes = [len(c) for c in components]
+        comp_sizes_sorted = sorted(comp_sizes, reverse=True)
+        print(f"      [COHESION] Group {gid}: components={len(components)}, component_sizes_top={comp_sizes_sorted[:10]}")
+
+        # Build new groups from components (size >= min_subgroup_size) and mark small ones as noise
+        removed_count = 0
+        for comp in components:
+            if len(comp) >= min_subgroup_size:
+                g = Group()
+                alerts_to_add = [group.alerts[idx] for idx in comp]
+                g.add_to_group(alerts_to_add)
+                new_groups.append(g)
+            else:
+                # mark as noise
+                for idx in comp:
+                    alert = group.alerts[idx]
+                    alert.noise = True
+                    noise_alerts.append(alert)
+                    removed_count += 1
+
+        sample_reps = []
+        for comp in components[:5]:
+            if len(comp) > 0:
+                sample_reps.append(id(group.alerts[comp[0]]))
+
+        print(f"      [COHESION] Group {gid}: cohesion={cohesion:.3f}, components={len(components)}, removed_noise={removed_count}, sample_reps={sample_reps}, time={(time.time() - t_group_start):.3f}s")
+
+    return new_groups, noise_alerts
 
 
 def denoise_alerts_non_overlap(alerts, timestamps, delta, jaccard_threshold=0.8):

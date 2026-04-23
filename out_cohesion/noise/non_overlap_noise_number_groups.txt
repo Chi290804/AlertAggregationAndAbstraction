@@ -1,0 +1,4 @@
+threshold,delta,file,num_groups,noise
+0.3,5,ossec_onion,11,0.0
+0.3,5,ossec_insect,14,0.0
+0.3,5,ossec_spiral,23,0.0

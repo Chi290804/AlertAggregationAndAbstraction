@@ -29,7 +29,7 @@ def fuse_groups(groups_unsorted, times_unsorted, delta):
     fused_groups.append(fused_group)
     return fused_groups, fused_times
 
-def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[], enable_denoising=False, denoise_method='non_overlap', denoise_window=10, denoise_threshold=0.8):
+def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[], enable_denoising=False, denoise_method='non_overlap', denoise_window=10, denoise_threshold=0.8, group_cohesion_threshold=0.3):
   """
   Read and group alerts with optional Jaccard denoising.
   
@@ -96,6 +96,23 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         t_delta_step = time.time()
         group_times = time_delta_group.get_time_delta_group_times(timestamps, delta)
         groups = time_delta_group.get_groups(alerts, timestamps, group_times)
+        # After initial time-based grouping, optionally apply cohesion-based filtering
+        if group_cohesion_threshold is not None and group_cohesion_threshold > 0:
+          try:
+            print(f"--- [COHESION] Delta {delta}: running cohesion filter on {len(groups)} groups (threshold={group_cohesion_threshold})")
+            t_cohesion_start = time.time()
+            filtered_groups, noise_alerts = denoise_jaccard.split_groups_by_cohesion(groups, threshold_min=group_cohesion_threshold)
+            t_cohesion_elapsed = time.time() - t_cohesion_start
+            if len(filtered_groups) != len(groups):
+              print(f"--- [COHESION] Delta {delta}: groups {len(groups)} -> {len(filtered_groups)} after cohesion filtering, noise alerts removed: {len(noise_alerts)} (time: {t_cohesion_elapsed:.3f}s)")
+            else:
+              print(f"--- [COHESION] Delta {delta}: cohesion ran, groups unchanged, noise alerts removed: {len(noise_alerts)} (time: {t_cohesion_elapsed:.3f}s)")
+            if len(noise_alerts) > 0:
+              sample_ids = [id(a) for a in noise_alerts[:5]]
+              print(f"--- [COHESION] sample noise alert ids (first 5): {sample_ids}")
+            groups = filtered_groups
+          except Exception as e:
+            print(f"--- [COHESION] Error during cohesion filtering: {e} - skipping cohesion step")
         if prev_groups is None:
           prev_groups = groups # Initial pass, i.e., groups with smallest delta
         else:

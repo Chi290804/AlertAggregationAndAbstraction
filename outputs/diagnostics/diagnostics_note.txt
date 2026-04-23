@@ -1,0 +1,5 @@
+corr_tp_red=-0.16948378741427625
+corr_tpr_red=0.07364972092395948
+total_configs=1040
+tp_decreased=400
+fn_increased=132

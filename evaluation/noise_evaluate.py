@@ -7,6 +7,8 @@ from preprocessing import read_input
 from clustering import time_delta_group
 from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
+import logging
+from pathlib import Path
 
 files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
 input_type = None
@@ -25,14 +27,27 @@ min_group_match_similarity = 0.1
 
 noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] Avg number of false alarms per minute
 
-with open('data/out/noise/non_overlap_sim_list.txt', 'w') as sim_out, open('data/out/noise/non_overlap_noise.txt', 'w') as cross_corr, open('data/out/noise/non_overlap_reductions.txt', 'w') as reduct, open('data/out/noise/non_overlap_noise_number_groups.txt', 'w') as num_groups_out:
+out_dir = Path('out_cohesion') / 'noise'
+out_dir.mkdir(parents=True, exist_ok=True)
+log_path = out_dir / 'log_noise'
+
+# configure logging to file and stdout
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s: %(message)s', handlers=[logging.FileHandler(log_path, mode='w', encoding='utf-8'), logging.StreamHandler()])
+
+sim_path = out_dir / 'non_overlap_sim_list.txt'
+cross_corr_path = out_dir / 'non_overlap_noise.txt'
+reduct_path = out_dir / 'non_overlap_reductions.txt'
+num_groups_path = out_dir / 'non_overlap_noise_number_groups.txt'
+
+with open(sim_path, 'w') as sim_out, open(cross_corr_path, 'w') as cross_corr, open(reduct_path, 'w') as reduct, open(num_groups_path, 'w') as num_groups_out:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
   reduct.write('threshold,delta,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction\n')
   num_groups_out.write('threshold,delta,file,num_groups,noise\n')
   for noise in noises:
-    groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=True)
+    # Disable cohesion filter for this evaluation run by passing None
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, enable_denoising=False, group_cohesion_threshold=None)
 
     min_alert_match_similarity_val = min_alert_match_similarity
     if min_alert_match_similarity_val is None:

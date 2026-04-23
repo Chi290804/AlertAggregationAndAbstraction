@@ -1,0 +1,17 @@
+Totals new:
+{'fn': 5141900, 'fp': 165696, 'groups': 195624, 'meta_alerts': 27472, 'tn': 4390818, 'tp': 695034}
+
+Totals baseline:
+{'fn': 148493792, 'fp': 661804, 'groups': 951392, 'meta_alerts': 51120, 'tn': 72676840, 'tp': 30947910}
+
+Diff:
+{'fn': -143351892, 'fp': -496108, 'groups': -755768, 'meta_alerts': -23648, 'tn': -68286022, 'tp': -30252876}
+
+Pct diff:
+{'fn': -96.54, 'fp': -74.96, 'groups': -79.44, 'meta_alerts': -46.26, 'tn': -93.96, 'tp': -97.75}
+
+TP change sum: -30252876
+FN change sum: -143351892
+Groups change sum: -755768
+Meta change sum: -23648
+Saved merged: outputs/diagnostics\debug_merged_new_vs_baseline.csv
