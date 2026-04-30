@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group

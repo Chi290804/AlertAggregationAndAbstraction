@@ -1,3 +1,7 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group
@@ -28,6 +32,7 @@ with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/n
   reduct.write('threshold,delta,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction\n')
   num_groups_out.write('threshold,delta,file,num_groups,noise\n')
   for noise in noises:
+    print('Now call read_input with noise ' + str(noise))
     groups_dict = read_input.read_input(files, deltas, input_type, noise)
 
     min_alert_match_similarity_val = min_alert_match_similarity

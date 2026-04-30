@@ -1,9 +1,3 @@
-nmap,nikto,vrfy,hydra,upload,exploit,non-attack,multiple
-11,0,0,0,0,0,3,0
-0,1625,0,0,1,0,20,1
-0,0,27,0,1,2,1,0
-0,1,0,220,4,4,51,1
-0,0,0,2,13,0,8,1
-0,0,2,0,0,38,2,0
-0,0,0,0,0,0,3,0
-0,1,0,1,0,0,0,0
+version https://git-lfs.github.com/spec/v1
+oid sha256:2c5d88fd5ec4b50e9a13646c15b29c1e3c98b39a6d37b1b4b59bf1ae1a6722cd
+size 264
