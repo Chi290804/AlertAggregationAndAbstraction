@@ -10,8 +10,8 @@ from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 
 files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
 input_type = None
-deltas = [5] # seconds
-threshold = 0.3
+deltas = [50] # seconds
+threshold = 0.5
 max_val_limit = 10
 min_key_occurrence = 0.1
 min_val_occurrence = 0.1
@@ -25,7 +25,7 @@ min_group_match_similarity = 0.1
 
 noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # Avg number of false alarms per minute
 
-with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/noise.txt', 'w') as cross_corr, open('data/out/noise/reductions.txt', 'w') as reduct, open('data/out/noise/noise_number_groups.txt', 'w') as num_groups_out:
+with open('data/out/noise_50_05/sim_list.txt', 'w') as sim_out, open('data/out/noise_50_05/noise.txt', 'w') as cross_corr, open('data/out/noise_50_05/reductions.txt', 'w') as reduct, open('data/out/noise_50_05/noise_number_groups.txt', 'w') as num_groups_out:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
@@ -176,7 +176,7 @@ with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/n
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(noise) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('data/out/noise/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open('data/out/noise_50_05/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -190,7 +190,7 @@ with open('data/out/noise/sim_list.txt', 'w') as sim_out, open('data/out/noise/n
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('data/out/noise/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open('data/out/noise_50_05/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','

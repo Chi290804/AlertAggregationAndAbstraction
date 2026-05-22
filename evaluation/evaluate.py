@@ -1,3 +1,4 @@
+# evaluate.py
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,7 +12,7 @@ import time
 files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
 input_type = None
 deltas = [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] #[0.5, 5, 50] # [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # seconds
-thresholds =  [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
+thresholds =  [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
 max_val_limit = 10
 min_key_occurrence = 0.1
 min_val_occurrence = 0.1
@@ -20,10 +21,21 @@ max_groups_per_meta_alert = 25
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity = None # Set to None to use threshold
 
-with open('data/out/evaluation/evaluation.txt', 'w') as out, open('data/out/evaluation/number_groups.txt', 'w') as num_groups_out:
+def get_eval_label(group):
+    if len(group.attacks) > 1:
+        return 'multiple'
+    return str(next(iter(group.attacks)))
+
+
+def is_noise_group(group):
+    return len(group.attacks) == 1 and get_eval_label(group) == 'noise'
+  
+with open('data/out/evaluation_non_weghted/evaluation.txt', 'w') as out, open('data/out/evaluation_non_weghted/number_groups.txt', 'w') as num_groups_out:
+# with open('data/out/evaluation2/evaluation.txt', 'w') as out, open('data/out/evaluation2/number_groups.txt', 'w') as num_groups_out:
   out.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1,groups,meta_alerts,reduction,groups_alerts,meta_alerts_alerts,reduction_alerts,avg_ratio,runtime\n')
   num_groups_out.write('threshold,delta,file,num_groups\n')
-  labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
+  labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple']
+
   groups_dict = read_input.read_input(files, deltas, input_type)
   for threshold in thresholds:
     min_alert_match_similarity_val = min_alert_match_similarity
@@ -41,13 +53,59 @@ with open('data/out/evaluation/evaluation.txt', 'w') as out, open('data/out/eval
       print('Now analyzing threshold ' + str(threshold) + ', file #' + str(file_group_index))
       for delta, groups in delta_dicts.items():
         num_groups_out.write(str(threshold) + ',' + str(delta) + ',' + str(files[file_group_index][0].split('.')[0].split('/')[-1]) + ',' + str(len(groups)) + '\n')
+        # for group in groups:
+        #   label.label_group(group)
+        #   start = time.time()
+        #   group.create_bag_of_alerts(min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence)
+        #   mam.add_to_meta_alerts(group, delta, threshold, min_alert_match_similarity=min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence, w=w, alignment_weight=alignment_weight)
+        #   kb.add_group_delta(group, delta)
+        #   runtimes[delta] += time.time() - start
+        valid_group_count = 0
+        noise_group_count = 0
+
         for group in groups:
           label.label_group(group)
+
+          # Bỏ qua các group bị gán nhãn noise.
+          # Các group này không được đưa vào meta-alert, KB và metric.
+          if is_noise_group(group):
+            noise_group_count += 1
+            continue
+
+          valid_group_count += 1
+
           start = time.time()
-          group.create_bag_of_alerts(min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence)
-          mam.add_to_meta_alerts(group, delta, threshold, min_alert_match_similarity=min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence, w=w, alignment_weight=alignment_weight)
+          group.create_bag_of_alerts(
+            min_alert_match_similarity_val,
+            max_val_limit=max_val_limit,
+            min_key_occurrence=min_key_occurrence,
+            min_val_occurrence=min_val_occurrence
+          )
+          mam.add_to_meta_alerts(
+            group,
+            delta,
+            threshold,
+            min_alert_match_similarity=min_alert_match_similarity_val,
+            max_val_limit=max_val_limit,
+            min_key_occurrence=min_key_occurrence,
+            min_val_occurrence=min_val_occurrence,
+            w=w,
+            alignment_weight=alignment_weight
+          )
           kb.add_group_delta(group, delta)
           runtimes[delta] += time.time() - start
+
+        num_groups_out.write(
+          str(threshold) + ',' +
+          str(delta) + ',' +
+          str(files[file_group_index][0].split('.')[0].split('/')[-1]) + ',' +
+          str(valid_group_count) + '\n'
+        )
+
+        print(
+          f"[EVAL] threshold={threshold}, delta={delta}, "
+          f"valid_groups={valid_group_count}, skipped_noise_groups={noise_group_count}"
+        )
 
     for delta, groups in kb.delta_dict.items():
       tp = {}
@@ -63,17 +121,40 @@ with open('data/out/evaluation/evaluation.txt', 'w') as out, open('data/out/eval
         fp[l] = 0
         tn[l] = 0
         fn[l] = 0
+      # for group_outer in groups:
+      #   for group_inner in kb.delta_dict[delta]:
+      #     if group_outer == group_inner:
+      #       # Only consider pairs of different groups
+      #       continue
+      #     outer_label = str(list(group_outer.attacks)[0])
+      #     if len(group_outer.attacks) > 1:
+      #       outer_label = 'multiple'
+      #     inner_label = str(list(group_inner.attacks)[0])
+      #     if len(group_inner.attacks) > 1:
+      #       inner_label = 'multiple'
+      #     if group_outer.meta_alert == group_inner.meta_alert:
+      #       if outer_label == inner_label:
+      #         tp[outer_label] += 1
+      #       else:
+      #         fp[outer_label] += 1
+      #     else:
+      #       if group_outer.attacks == group_inner.attacks:
+      #         fn[outer_label] += 1
+      #       else:
+      #         tn[outer_label] += 1
       for group_outer in groups:
+        outer_label = get_eval_label(group_outer)
+        if outer_label not in labels:
+          continue
+
         for group_inner in kb.delta_dict[delta]:
           if group_outer == group_inner:
-            # Only consider pairs of different groups
             continue
-          outer_label = str(list(group_outer.attacks)[0])
-          if len(group_outer.attacks) > 1:
-            outer_label = 'multiple'
-          inner_label = str(list(group_inner.attacks)[0])
-          if len(group_inner.attacks) > 1:
-            inner_label = 'multiple'
+
+          inner_label = get_eval_label(group_inner)
+          if inner_label not in labels:
+            continue
+
           if group_outer.meta_alert == group_inner.meta_alert:
             if outer_label == inner_label:
               tp[outer_label] += 1
