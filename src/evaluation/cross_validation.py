@@ -11,7 +11,7 @@ from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
 input_type = None
 deltas = [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] #[0.5, 5, 50] # [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # seconds
-thresholds = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
+thresholds =  [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
 max_val_limit = 10
 min_key_occurrence = 0.1
 min_val_occurrence = 0.1
@@ -24,10 +24,10 @@ min_alert_match_similarity = None # Set to None to use threshold
 min_group_match_similarity = 0.1
 partial = False
 
-groups_dict = read_input.read_input(files, deltas, input_type, 0.0, enable_denoising=True)
+groups_dict = read_input.read_input(files, deltas, input_type)
 
 with open('data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('data/out/cross_validation/cross_corr.txt', 'w') as cross_corr, open('data/out/cross_validation/reductions.txt', 'w') as reduct:
-  labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple']
+  labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
   reduct.write('threshold,delta,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction\n')

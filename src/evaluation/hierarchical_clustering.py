@@ -19,7 +19,7 @@ w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 omit_false_alarms = True
 min_alert_match_similarity_val = 0.3
 
-groups_dict = read_input.read_input(files, deltas, input_type, 0.0, enable_denoising=True)
+groups_dict = read_input.read_input(files, deltas, input_type)
 
 kb = KnowledgeBase()
 mam = MetaAlertManager(kb)

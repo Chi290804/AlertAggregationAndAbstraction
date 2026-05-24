@@ -1,2 +1,0 @@
-threshold,delta,groups,meta_alerts,group_reduction,alerts,meta_alerts_alerts,alert_reduction
-0.3,5,67,27,0.5970149253731343,57766,60099,-0.04038707890454596

@@ -1,9 +1,12 @@
-import time
-import random
-from preprocessing import preprocess, denoise_jaccard
+from preprocessing import preprocess
 from clustering import time_delta_group
+from datetime import datetime
 import random
-from dateutil import parser
+import time
+try:
+  from preprocessing.denoise_jaccard import split_groups_by_cohesion
+except Exception:
+  split_groups_by_cohesion = None
 
 def fuse_groups(groups_unsorted, times_unsorted, delta):
     # This function merges groups where the first alert in each group is at most delta seconds apart
@@ -29,26 +32,19 @@ def fuse_groups(groups_unsorted, times_unsorted, delta):
     fused_groups.append(fused_group)
     return fused_groups, fused_times
 
-def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[], enable_denoising=False, denoise_method='non_overlap', denoise_window=10, denoise_threshold=0.8):
-  """
-  Read and group alerts with optional Jaccard denoising.
-  
-  Parameters:
-    enable_denoising (bool): Enable Jaccard denoising (default: False)
-    denoise_method (str): 'none', 'non_overlap', '50overlap', '75overlap' (default: '50overlap')
-    denoise_window (int): Window size in seconds (default: 5)
-    denoise_threshold (float): Jaccard similarity threshold (default: 0.8)
-  
-  Returns:
-    groups_dict: Dictionary of grouped alerts
-  """
-  t_start = time.time()
+def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', group_type=[]):
+  # Giai đoạn A - Chuẩn bị đầu vào (Input loading)
+  # Vai trò: Nạp alerts và timestamps từ các file trong `filegroup`;
+  #         chuẩn hoá định dạng theo `input_type` (aminer/ossec/wazuh).
+  # Kết quả: `alerts`, `timestamps` sẵn sàng cho các bước tiếp theo.
+  t_start_read_input = time.perf_counter()
+  print('[READ] Start read_input')
   groups_dict = {}
   for filegroup in files:
-    t_file_start = time.time()
+    t_start_file = time.perf_counter()
+    print(f"[READ] Processing filegroup={filegroup}")
     alerts = []
     timestamps = []
-    # 1. Giai đoạn đọc file
     for f in filegroup:
       f_parts = f.split('/')[-1].split('.')[0].split('_')
       # Alert files are sometimes named fox_aminer or aminer_cup; i.e., relevant IDS name is either first or second and needs to be extracted
@@ -68,16 +64,16 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         break
       alerts.extend(file_alerts)
       timestamps.extend(file_timestamps)
-    print(f"--- [LOG] Read {len(alerts)} alerts from {filegroup} (Time: {time.time() - t_file_start:.2f}s)")
-    # 2. Giai đoạn tiêm nhiễu (Dễ nghẽn nếu noise cao)
+
+    # Giai đoạn B - Tiêm nhiễu (tùy chọn)
+    # Vai trò: Nếu tham số `noise` > 0 thì thêm các cảnh báo giả (noise) ngẫu nhiên
+    #         vào danh sách `alerts` theo mật độ trung bình (alert / phút).
     if noise != 0.0:
+      t_noise_start = time.perf_counter()
       # Noise specifies the average amount of injected false alarms per minute, measured from first to last occurring alert
-      t_noise_start = time.time()
       max_ts = max(timestamps)
       min_ts = min(timestamps)
       number_to_inject = (max_ts - min_ts) / 60.0 * noise
-      print(f"--- [LOG] Injecting {number_to_inject} noise alerts...")
-      
       sample_alerts = random.sample(alerts, min(100, len(alerts)))
       while number_to_inject > 0:
         number_to_inject -= 1
@@ -85,31 +81,92 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         new_alert.noise = True
         alerts.append(new_alert)
         timestamps.append(random.uniform(min_ts, max_ts))
-      print(f"--- [LOG] Noise injection completed (Time: {time.time() - t_noise_start:.2f}s)")
-    # 3. Giai đoạn gom nhóm
+      t_noise_end = time.perf_counter()
+      print(f"[READ] Noise injection time: {t_noise_end - t_noise_start:.3f}s, injected~={number_to_inject}")
+
+    # build mapping alert -> timestamp to allow recomputing group time ranges after denoising
+    try:
+      alert_ts_map = {alerts[i]: timestamps[i] for i in range(len(alerts))}
+    except Exception:
+      alert_ts_map = None
+
+    # Giai đoạn C - Gom nhóm theo thời gian (Delta grouping)
+    # Vai trò: Với mỗi `delta` trong `deltas` sẽ tính các interval `group_times`
+    #         rồi gán alert vào các `groups` tương ứng (time-window grouping).
     deltas.sort() # deltas have to be sorted for correct group subgroups and supergroup!
     delta_dict = {}
     prev_groups = None
-    t_group_start = time.time()
     if group_strategy == 'delta':
+      t_delta_start = time.perf_counter()
       for delta in deltas:
-        t_delta_step = time.time()
+        t_delta_iter_start = time.perf_counter()
+        # Tính thời gian nhóm (group_times) dựa trên khoảng cách delta
         group_times = time_delta_group.get_time_delta_group_times(timestamps, delta)
         groups = time_delta_group.get_groups(alerts, timestamps, group_times)
+
+        # Giai đoạn D - Denoise theo độ cô đặc (Cohesion-based Denoising)
+        # Vai trò: Ngay sau khi có `groups` cho mỗi `delta`, thực hiện tách nhóm
+        #         dựa trên cohesion nội dung bằng `split_groups_by_cohesion` (nếu có).
+        # Lý do: tránh "noise bridging" bởi các alert nhiễu xuất hiện ngẫu nhiên và
+        #       làm cầu nối giữa các cuộc tấn công khác nhau khi gom theo thời gian.
+        if split_groups_by_cohesion is not None:
+          try:
+            t_denoise_start = time.perf_counter()
+            denoised_groups, noise_alerts = split_groups_by_cohesion(groups)
+            t_denoise_end = time.perf_counter()
+            print(f"[READ] Denoise for delta={delta} time: {t_denoise_end - t_denoise_start:.3f}s")
+            groups = denoised_groups
+            # Recompute group_times from alert timestamps so printing remains accurate
+            if alert_ts_map is not None:
+              recomputed_times = []
+              for g in groups:
+                try:
+                  ts_vals = [alert_ts_map[a] for a in g.alerts]
+                  recomputed_times.append((min(ts_vals), max(ts_vals)))
+                except Exception:
+                  recomputed_times.append((0, 0))
+              group_times = recomputed_times
+          except Exception as e:
+            print(f"[DENOISE ERROR] delta={delta}: {e}")
+
+        # Kết nối super/subgroups giữa các bước delta liên tiếp
         if prev_groups is None:
-          prev_groups = groups # Initial pass, i.e., groups with smallest delta
+          prev_groups = groups # Initial pass, i.e., groups with smallest delta (denoised)
         else:
           time_delta_group.find_group_connections(prev_groups, groups)
           prev_groups = groups # Use group in next iteration when delta is one step larger
+        t_delta_iter_end = time.perf_counter()
         print('delta = ' + str(delta) + ': ' + str(len(groups)) + ' groups in ' + str(filegroup))
+        print(f"[READ] Delta iteration {delta} took {t_delta_iter_end - t_delta_iter_start:.3f}s")
         # Debugging output: Print each group interval with number of alerts per group
         #for group_time in group_times:
         #  print(str(group_time) + ': ' + str(len(groups[group_times.index(group_time)].alerts)))
         delta_dict[delta] = groups
-        print(f"--- [LOG] Delta {delta}: {len(groups)} groups created (Step Time: {time.time() - t_delta_step:.2f}s)")
+        # Debug: detailed group listing with time ranges
+        try:
+          print(f"delta = {delta}: {len(groups)} groups in {filegroup}")
+          print(f"--- [GROUPS] file={filegroup}, delta={delta}, total_groups={len(groups)}")
+          for idx, (g, gt) in enumerate(zip(groups, group_times), start=1):
+            gid = getattr(g, 'id', idx)
+            cnt = len(getattr(g, 'alerts', []))
+            start_ts, end_ts = gt
+            try:
+              start_str = datetime.fromtimestamp(start_ts).isoformat(sep=' ')
+              end_str = datetime.fromtimestamp(end_ts).isoformat(sep=' ')
+            except Exception:
+              start_str = f"{start_ts:.2f}"
+              end_str = f"{end_ts:.2f}"
+            print(f"Group {idx} (id={gid}): {cnt} alerts, time from {start_str} to {end_str}")
+        except Exception as e:
+          print(f"--- [GROUPS] Error printing groups for file={filegroup}, delta={delta}: {e}")
+      t_delta_end = time.perf_counter()
+      print(f"[READ] All delta iterations took {t_delta_end - t_delta_start:.3f}s")
     elif group_strategy == 'type':
+      # Giai đoạn E - Gom nhóm theo trường `type`
+      # Vai trò: Phân loại alerts theo `group_type` (các đường dẫn trường trong JSON),
+      #         sau đó áp dụng delta grouping riêng cho mỗi loại và cuối cùng fuse
+      #         các nhóm gần nhau về thời gian.
       # First, split groups and group times by type.
-      t_type_start = time.time()
       alerts_type = {}
       timestamps_type = {}
       for i, alert in enumerate(alerts):
@@ -148,89 +205,53 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         fused_groups, fused_times = fuse_groups(groups_list, group_times_list, delta)
         print('delta = ' + str(delta) + ': ' + str(len(fused_groups)) + ' groups in ' + str(filegroup))
         delta_dict[delta] = fused_groups
-      print(f"--- [LOG] Type-based grouping completed (Time: {time.time() - t_type_start:.2f}s)")
+        # Debug: detailed fused group listing with time ranges
+        try:
+          print(f"delta = {delta}: {len(fused_groups)} groups in {filegroup}")
+          print(f"--- [GROUPS] file={filegroup}, delta={delta}, total_groups={len(fused_groups)}")
+          for idx, (g, gt) in enumerate(zip(fused_groups, fused_times), start=1):
+            gid = getattr(g, 'id', idx)
+            cnt = len(getattr(g, 'alerts', []))
+            start_ts, end_ts = gt
+            try:
+              start_str = datetime.fromtimestamp(start_ts).isoformat(sep=' ')
+              end_str = datetime.fromtimestamp(end_ts).isoformat(sep=' ')
+            except Exception:
+              start_str = f"{start_ts:.2f}"
+              end_str = f"{end_ts:.2f}"
+            print(f"Group {idx} (id={gid}): {cnt} alerts, time from {start_str} to {end_str}")
+        except Exception as e:
+          print(f"--- [GROUPS] Error printing fused groups for file={filegroup}, delta={delta}: {e}")
     elif group_strategy == 'bayes':
-      t_bayes_start = time.time()
+      # Giai đoạn F - Gom nhóm theo Bayesian blocks
+      # Vai trò: Sử dụng phương pháp bayesian blocks để phát hiện các khối thời gian
+      #         (thời điểm có mật độ alerts khác thường) và tạo groups dựa trên đó.
       group_times = time_delta_group.get_time_bayes_group_times(timestamps)
       groups = time_delta_group.get_groups(alerts, timestamps, group_times)
       print(' * ' + str(len(groups)) + ' groups in ' + str(filegroup))
       delta_dict[-1] = groups
-      print(f"--- [LOG] Bayes-based grouping completed (Time: {time.time() - t_bayes_start:.2f}s)")
-
+      # Debug: detailed bayes group listing with time ranges
+      try:
+        print(f"bayes grouping: {len(groups)} groups in {filegroup}")
+        print(f"--- [GROUPS] file={filegroup}, bayes delta, total_groups={len(groups)}")
+        for idx, (g, gt) in enumerate(zip(groups, group_times), start=1):
+          gid = getattr(g, 'id', idx)
+          cnt = len(getattr(g, 'alerts', []))
+          start_ts, end_ts = gt
+          try:
+            start_str = datetime.fromtimestamp(start_ts).isoformat(sep=' ')
+            end_str = datetime.fromtimestamp(end_ts).isoformat(sep=' ')
+          except Exception:
+            start_str = f"{start_ts:.2f}"
+            end_str = f"{end_ts:.2f}"
+          print(f"Group {idx} (id={gid}): {cnt} alerts, time from {start_str} to {end_str}")
+      except Exception as e:
+        print(f"--- [GROUPS] Error printing bayes groups for file={filegroup}: {e}")
     else:
       print('WARNING: Unknown group_strategy ' + str(group_strategy) + '. Aborting.')
-    
-    # Apply Jaccard denoising if enabled
-    # 4. Giai đoạn khử nhiễu
-    if enable_denoising and denoise_method != 'none':
-      t_denoise_start = time.time()
-      print(f"--- [LOG] Applying Jaccard denoising ({denoise_method})...")
-      delta_dict = _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoise_threshold, filegroup)
-      print(f"--- [LOG] Denoising finished (Time: {time.time() - t_denoise_start:.2f}s)")    
-    groups_dict[files.index(filegroup)] = delta_dict
-  print(f"=== [TOTAL] read_input finished in {time.time() - t_start:.2f}s ===")
-  return groups_dict
 
-def _apply_denoising_to_groups(delta_dict, denoise_method, denoise_window, denoise_threshold, filegroup):
-  """
-  Apply Jaccard denoising to groups within each delta.
-  
-  Args:
-    delta_dict: Dictionary where key=delta, value=list of groups
-    denoise_method: Which denoising method to use
-    denoise_window: Window size for denoising
-    denoise_threshold: Jaccard threshold for denoising
-    filegroup: Filegroup identifier for logging
-  
-  Returns:
-    Modified delta_dict with denoised groups
-  """
-  # Select denoising function
-  if denoise_method == 'non_overlap':
-    denoise_func = denoise_jaccard.denoise_alerts_non_overlap
-  elif denoise_method == '50overlap':
-    denoise_func = denoise_jaccard.denoise_alerts_50overlap
-  elif denoise_method == '75overlap':
-    denoise_func = denoise_jaccard.denoise_alerts_75overlap
-  else:
-    print(f'Unknown denoise_method: {denoise_method}. Skipping denoising.')
-    return delta_dict
-  
-  # Apply denoising for each delta
-  for delta, groups in delta_dict.items():
-    # Flatten groups to alerts and timestamps
-    all_alerts = []
-    all_timestamps = []
-    for group in groups:
-      all_alerts.extend(group.alerts)
-    
-    # Extract timestamps from alerts
-    for alert in all_alerts:
-      try:
-        if 'timestamp' in alert.d:
-          all_timestamps.append(parser.parse(alert.d['timestamp']).timestamp())
-        elif '@timestamp' in alert.d:
-          all_timestamps.append(parser.isoparse(alert.d['@timestamp']).timestamp())
-        else:
-          all_timestamps.append(0)
-      except:
-        all_timestamps.append(0)
-    
-    # Apply denoising
-    if len(all_alerts) > 0:
-      filtered_alerts, filtered_timestamps, denoising_info = denoise_func(
-        all_alerts, all_timestamps, denoise_window, denoise_threshold
-      )
-      
-      num_removed = len(all_alerts) - len(filtered_alerts)
-      if num_removed > 0:
-        print(f'    [{denoise_method}] delta={delta}: removed {num_removed} alerts from {filegroup}')
-      
-      # Rebuild groups from filtered alerts
-      filtered_group_times = time_delta_group.get_time_delta_group_times(filtered_timestamps, delta)
-      filtered_groups = time_delta_group.get_groups(filtered_alerts, filtered_timestamps, filtered_group_times)
-      
-      # Update delta_dict with denoised groups
-      delta_dict[delta] = filtered_groups
-  
-  return delta_dict
+    # Giai đoạn G - Ghi kết quả
+    # Vai trò: Lưu `delta_dict` (đã được denoise theo cohesion ở bước D nếu có)
+    #         vào `groups_dict` để các bước sau trong pipeline sử dụng.
+    groups_dict[files.index(filegroup)] = delta_dict
+  return groups_dict
