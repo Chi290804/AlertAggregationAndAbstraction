@@ -268,11 +268,11 @@ def calculate_cohesion(group, sample_threshold: int = 1000, sample_size: int = 1
     for alert in alerts:
         _get_key_values_for_alert(alert)
     # có trọng số
-    # if field_weights is None:
-    #     field_weights = compute_field_weights(alerts, min_weight=min_weight)
-    #Không trọng số
     if field_weights is None:
-        field_weights = compute_uniform_field_weights(alerts)
+        field_weights = compute_field_weights(alerts, min_weight=min_weight)
+    #Không trọng số
+    # if field_weights is None:
+    #     field_weights = compute_uniform_field_weights(alerts)
     comparisons = 0
     total = 0.0
 
@@ -312,7 +312,7 @@ def compute_uniform_field_weights(alerts: List[object]) -> dict:
 
     return {k: 1.0 for k in keys}
 
-def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_subgroup_size: int = 2, use_field_weights: bool = False) -> Tuple[List, List[object]]:
+def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_subgroup_size: int = 2, use_field_weights: bool = True) -> Tuple[List, List[object]]:
     """Tách nhóm dựa trên cohesion bằng đồ thị kết nối (connected components).
 
     Mô tả quy trình:
@@ -349,12 +349,13 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
 
         n = len(alerts)
         # Có trọng số
-        # field_weights = compute_field_weights(alerts)
+        field_weights = compute_field_weights(alerts)
         # Không trọng số
-        if use_field_weights:
-            field_weights = compute_field_weights(alerts)
-        else:
-            field_weights = compute_uniform_field_weights(alerts)
+        # if use_field_weights:
+        #     field_weights = compute_field_weights(alerts)
+        # else:
+        #     field_weights = compute_uniform_field_weights(alerts)
+        
         t0 = time.time()
         #Split theo jaccard có trọng số
         cohesion, comparisons = calculate_cohesion(grp, field_weights=field_weights)
