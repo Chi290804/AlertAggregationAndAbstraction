@@ -1,0 +1,3 @@
+cdifflib
+editdistance
+astropy
