@@ -19,8 +19,14 @@ bag_limit = 2000
 omit_fp = True
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity_val = 0.2
+jaccard_weights = False
 
-groups_dict = read_input.read_input(files, deltas, input_type)
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
+
+groups_dict = read_input.read_input(files, deltas, input_type, use_field_weights=jaccard_weights)
 
 group_list = []
 for file_group_index, delta_dicts in groups_dict.items():
@@ -37,7 +43,7 @@ for group in group_list:
     print('Incorrect group labeling!')
     print(group.attacks)
   meta_info += str(group.id) + ',' + str(list(group.attacks)[0]) + ',' + str(group.files[0].split('_')[1].split('.')[0]) + '\n'
-with open('src/data/out_weighted_jaccard/mds/mds_sim_matrix_meta_500s.txt', 'w') as out:
+with open(f'{output_base_dir}/mds/mds_sim_matrix_meta_500s.txt', 'w') as out:
   out.write(meta_info)
 
 similarity_matrix = ''
@@ -53,5 +59,5 @@ for group in group_list:
       s = similarity.get_group_similarity(group, group_inner, w=w, min_alert_match_similarity=min_alert_match_similarity_val, alignment_weight=alignment_weight, strategy='best')
     similarity_matrix += str(s) + ','
   similarity_matrix = similarity_matrix[:-1] + '\n'
-with open('src/data/out_weighted_jaccard/mds/mds_sim_matrix_500s.txt', 'w') as out:
+with open(f'{output_base_dir}/mds/mds_sim_matrix_500s.txt', 'w') as out:
   out.write(similarity_matrix)

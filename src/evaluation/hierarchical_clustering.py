@@ -18,8 +18,14 @@ alignment_weight = 0.1
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 omit_false_alarms = True
 min_alert_match_similarity_val = 0.3
+jaccard_weights = False
 
-groups_dict = read_input.read_input(files, deltas, input_type)
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
+
+groups_dict = read_input.read_input(files, deltas, input_type, use_field_weights=jaccard_weights)
 
 kb = KnowledgeBase()
 mam = MetaAlertManager(kb)
@@ -39,6 +45,6 @@ for file_group_index, delta_dicts in groups_dict.items():
 
 code = kb.hierarchical_clustering(labels=labels, min_alert_match_similarity=min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence, early_stopping_threshold=0.0, w=None, alignment_weight=alignment_weight, bag_limit=2000)
 
-with open('src/data/out_weighted_jaccard/hierarchical/hierarchical_clustering.R', 'w') as out:
+with open(f'{output_base_dir}/hierarchical/hierarchical_clustering.R', 'w') as out:
   out.write('library(data.tree)\nlibrary(yaml)\nlibrary(ggdendro)\nlibrary(treemap)\nlibrary(dendextend)\n\n')
   out.write(code)

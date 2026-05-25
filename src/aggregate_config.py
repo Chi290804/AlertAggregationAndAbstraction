@@ -16,6 +16,15 @@ alignment_weight = 0.1 # Influence of alignment on group similarity [0, 1].
 max_groups_per_meta_alert = 25 # Maximum queue size [1, inf]. Set to None for unlimited queue size.
 queue_strategy = 'logarithmic' # Queue storage strategy, supported strategies are 'linear' and 'logarithmic'.
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0} # Attribute weights used in alert similarity computation. It is recommended to set the weights of timestamps to 0.
-output_dir = 'src/data/out_weighted_jaccard/aggregate/meta_alerts.txt' # Directory where meta-alerts are stored.
-output_alerts = True # Specifies whether alerts are printed to file.
-output_alerts_dir = 'src/data/out_weighted_jaccard/aggregate/alerts.txt' # Directory where alerts from input files are stored. 
+# output_dir = 'src/data/out_weighted_jaccard/aggregate/meta_alerts.txt' # Directory where meta-alerts are stored.
+# output_alerts = True # Specifies whether alerts are printed to file.
+# output_alerts_dir = 'src/data/out_weighted_jaccard/aggregate/alerts.txt' # Directory where alerts from input files are stored. 
+jaccard_weights = False # Whether to use field weights in Jaccard similarity computation. If False, all fields have the same weight of 1.0, which is equivalent to regular Jaccard similarity.
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
+
+output_dir = f'{output_base_dir}/aggregate/meta_alerts.txt'
+output_alerts = True
+output_alerts_dir = f'{output_base_dir}/aggregate/alerts.txt'

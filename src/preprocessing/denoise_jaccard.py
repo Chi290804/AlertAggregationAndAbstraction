@@ -4,12 +4,8 @@ import time
 import random
 import logging
 from typing import Set, Tuple, List, Iterable
-
-try:
-    import networkx as nx
-except Exception:
-    nx = None
-
+from clustering.objects import Group
+import networkx as nx
 logger = logging.getLogger(__name__)
 
 # Biểu thức kiểm tra giá trị dạng hex/ngẫu nhiên
@@ -19,13 +15,6 @@ EXCLUDE_KEY_SUBSTR = {"timestamp", "time"}
 
 
 def _is_probable_hex(s: str) -> bool:
-    """Kiểm tra xem một chuỗi có thể là giá trị hex ngẫu nhiên hay không.
-
-    Tham số:
-    - s: chuỗi đầu vào
-
-    Trả về: True nếu có khả năng là hex/random-id, False otherwise.
-    """
     if not isinstance(s, str):
         return False
     s_clean = re.sub(r"[^0-9a-fA-F]", "", s.strip())
@@ -33,16 +22,6 @@ def _is_probable_hex(s: str) -> bool:
 
 
 def _should_exclude_key(key: str) -> bool:
-    """Kiểm tra xem key (đường dẫn trường) có nên bị loại bỏ khỏi so sánh.
-
-    Loại bỏ các trường dạng thời gian/timestamp; các trường khác (vd. *_id) sẽ được
-    giữ lại nhưng được giảm trọng số khi tính similarity.
-
-    Tham số:
-    - key: đường dẫn trường (ví dụ 'src.ip' hoặc 'user.id')
-
-    Trả về: True nếu nên loại bỏ, False nếu nên giữ.
-    """
     if not key:
         return False
     k = key.lower()
@@ -55,14 +34,6 @@ def _should_exclude_key(key: str) -> bool:
 
 
 def _flatten_to_key_values(obj, parent_key: str = '') -> List[Tuple[str, str]]:
-    """Chuyển một dict/lists lồng nhau thành danh sách cặp (key_path, value_str).
-
-    Tham số:
-    - obj: dict, list hoặc giá trị đơn
-    - parent_key: tiền tố đường dẫn dùng cho các trường lồng nhau
-
-    Trả về: danh sách (key_path, value) (value là chuỗi, đã lower-case).
-    """
     pairs = []
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -99,10 +70,6 @@ def _flatten_to_key_values(obj, parent_key: str = '') -> List[Tuple[str, str]]:
 
 
 def _get_alert_dict(alert) -> dict:
-    """Lấy dict nội dung của alert.
-
-    Nếu object có thuộc tính `.d` (Alert), trả về đó; nếu là dict, trả về trực tiếp.
-    """
     if hasattr(alert, 'd'):
         return alert.d
     if isinstance(alert, dict):
@@ -114,13 +81,6 @@ def _get_alert_dict(alert) -> dict:
 
 
 def _get_key_values_for_alert(alert) -> dict:
-    """Trích xuất và cache mapping key_path -> set(values) cho một alert.
-
-    Tham số:
-    - alert: object alert
-
-    Trả về: dict mapping key_path -> set(values)
-    """
     try:
         cached = getattr(alert, '_denoise_key_values', None)
         if cached is not None:
@@ -141,10 +101,6 @@ def _get_key_values_for_alert(alert) -> dict:
 
 
 def _get_tokens_for_alert(alert) -> Set[str]:
-    """Tạo tập token dạng 'key=val' từ alert và cache trên đối tượng.
-
-    Trả về: set các token (dùng cho bucketing nhanh trong split_groups_by_cohesion).
-    """
     try:
         cached = getattr(alert, '_denoise_tokens', None)
         if cached is not None:
@@ -165,20 +121,6 @@ def _get_tokens_for_alert(alert) -> Set[str]:
 
 
 def calculate_jaccard(a, b, field_weights: dict = None, min_weight: float = 0.05) -> float:
-    """Tính Jaccard similarity có trọng số giữa hai alert.
-
-    Mô tả:
-    - So sánh theo key-path: nếu hai alert có cùng giá trị ở cùng key thì đó là match.
-    - Mỗi key đóng góp theo trọng số (field_weights); nếu không có, dùng 1.0.
-    - Các trường thời gian/timestamp bị loại khỏi tính toán.
-
-    Tham số:
-    - a, b: hai alert (object hoặc dict)
-    - field_weights: dict key_path->weight (tuỳ chọn)
-    - min_weight: trọng số tối thiểu cho key chưa xuất hiện trong field_weights
-
-    Trả về: giá trị similarity (float trong [0.0, 1.0]).
-    """
     kv_a = _get_key_values_for_alert(a)
     kv_b = _get_key_values_for_alert(b)
 
@@ -210,16 +152,6 @@ def calculate_jaccard(a, b, field_weights: dict = None, min_weight: float = 0.05
 
 
 def compute_field_weights(alerts: List[object], min_weight: float = 0.05) -> dict:
-    """Tính trọng số cho mỗi field dựa trên số lượng giá trị khác nhau xuất hiện.
-
-    Quy tắc: weight(k) = max(min_weight, 1.0 / distinct_value_count).
-
-    Tham số:
-    - alerts: danh sách alert
-    - min_weight: trọng số nhỏ nhất cho mọi field
-
-    Trả về: dict mapping field -> weight
-    """
     field_values = {}
     for alert in alerts:
         kv = _get_key_values_for_alert(alert)
@@ -240,20 +172,7 @@ def compute_field_weights(alerts: List[object], min_weight: float = 0.05) -> dic
     return weights
 
 
-def calculate_cohesion(group, sample_threshold: int = 1000, sample_size: int = 1000, min_weight: float = 0.05, field_weights: dict = None) -> Tuple[float, int]:
-    """Tính cohesion (độ cô đặc nội dung) cho một Group.
-
-    Mô tả:
-    - Nếu số alert n trong group <= sample_threshold: tính trung bình chính xác trên tất cả cặp (C(n,2)).
-    - Nếu n > sample_threshold: lấy mẫu ngẫu nhiên sample_size alert và ước lượng trung bình trên cặp mẫu.
-
-    Tham số:
-    - group: đối tượng Group hoặc list alert
-    - sample_threshold, sample_size: tham số giới hạn bùng nổ tính toán
-    - min_weight, field_weights: tham số cân nặng field
-
-    Trả về: (cohesion, comparisons) — cohesion (float), số cặp so sánh (int)
-    """
+def calculate_cohesion(group, sample_threshold: int = 1000, sample_size: int = 1000, min_weight: float = 0.05, field_weights: dict = None, use_field_weights: bool = True) -> Tuple[float, int]:
     if hasattr(group, 'alerts'):
         alerts = list(group.alerts)
     elif isinstance(group, (list, tuple)):
@@ -267,12 +186,17 @@ def calculate_cohesion(group, sample_threshold: int = 1000, sample_size: int = 1
 
     for alert in alerts:
         _get_key_values_for_alert(alert)
-    # có trọng số
-    if field_weights is None:
-        field_weights = compute_field_weights(alerts, min_weight=min_weight)
-    #Không trọng số
+    # Bản gốc
     # if field_weights is None:
-    #     field_weights = compute_uniform_field_weights(alerts)
+    #     field_weights = compute_field_weights(alerts, min_weight=min_weight)
+    
+    if field_weights is None:
+        field_weights = build_field_weights(
+            alerts,
+            use_field_weights=use_field_weights,
+            min_weight=min_weight
+        )
+        
     comparisons = 0
     total = 0.0
 
@@ -298,10 +222,6 @@ def calculate_cohesion(group, sample_threshold: int = 1000, sample_size: int = 1
     return (total / comparisons), comparisons
 
 def compute_uniform_field_weights(alerts: List[object]) -> dict:
-    """
-    Tạo trọng số đều cho mọi field: weight(k) = 1.0.
-    Dùng cho Jaccard không trọng số.
-    """
     keys = set()
 
     for alert in alerts:
@@ -312,26 +232,16 @@ def compute_uniform_field_weights(alerts: List[object]) -> dict:
 
     return {k: 1.0 for k in keys}
 
+def build_field_weights(
+    alerts: List[object],
+    use_field_weights: bool = True,
+    min_weight: float = 0.05
+) -> dict:
+    if use_field_weights:
+        return compute_field_weights(alerts, min_weight=min_weight)
+    return compute_uniform_field_weights(alerts)
+
 def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_subgroup_size: int = 2, use_field_weights: bool = True) -> Tuple[List, List[object]]:
-    """Tách nhóm dựa trên cohesion bằng đồ thị kết nối (connected components).
-
-    Mô tả quy trình:
-    - Với mỗi Group G: tính cohesion. Nếu >= threshold_min thì giữ nguyên.
-    - Nếu < threshold_min: tạo đồ thị trong các bucket/chunk; nối hai alert khi
-      weighted-Jaccard >= threshold_min. Tìm connected components.
-    - Component có kích thước >= min_subgroup_size -> thành subgroup mới.
-      Ngược lại, đánh dấu alert.noise = True và thu vào noise_alerts.
-
-    Tham số:
-    - groups: iterable các Group
-    - threshold_min: ngưỡng similarity để nối cạnh
-    - min_subgroup_size: kích thước tối thiểu để công nhận subgroup
-
-    Trả về: (new_groups, noise_alerts)
-    """
-    if nx is None:
-        raise ImportError('networkx is required for split_groups_by_cohesion. Please install networkx')
-    from clustering.objects import Group
 
     new_groups: List = []
     noise_alerts: List[object] = []
@@ -340,7 +250,7 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
 
     BUCKET_TOKEN_COUNT = 3
     CHUNK_SIZE = 1000
-
+    
     for grp in groups:
         try:
             alerts = list(grp.alerts)
@@ -348,24 +258,20 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
             continue
 
         n = len(alerts)
-        # Có trọng số
-        field_weights = compute_field_weights(alerts)
-        # Không trọng số
-        # if use_field_weights:
-        #     field_weights = compute_field_weights(alerts)
-        # else:
-        #     field_weights = compute_uniform_field_weights(alerts)
+        # Bản cũ
+        # field_weights = compute_field_weights(alerts)
         
+        field_weights = build_field_weights(
+            alerts,
+            use_field_weights=use_field_weights,
+            min_weight=0.05
+        )
         t0 = time.time()
-        #Split theo jaccard có trọng số
-        cohesion, comparisons = calculate_cohesion(grp, field_weights=field_weights)
-        
-        # Split theo jaccard không có trọng số
-        # cohesion, comparisons = calculate_cohesion(grp)
+        cohesion, comparisons = calculate_cohesion(grp, field_weights=field_weights, use_field_weights=use_field_weights)
 
         comparisons_total += comparisons
         t1 = time.time()
-        logger.info(f"Group {getattr(grp, 'id', '?')}: size={n}, cohesion={cohesion:.4f}, time={t1-t0:.2f}s, comps={comparisons}")
+        # logger.info(f"Group {getattr(grp, 'id', '?')}: size={n}, cohesion={cohesion:.4f}, time={t1-t0:.2f}s, comps={comparisons}")
 
         if cohesion >= threshold_min:
             new_groups.append(grp)

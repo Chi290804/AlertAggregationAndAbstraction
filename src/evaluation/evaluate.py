@@ -20,6 +20,12 @@ alignment_weight = 0.1
 max_groups_per_meta_alert = 25
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity = None # Set to None to use threshold
+jaccard_weights = False
+
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
 
 def get_eval_label(group):
     if len(group.attacks) > 1:
@@ -30,13 +36,13 @@ def get_eval_label(group):
 def is_noise_group(group):
     return len(group.attacks) == 1 and get_eval_label(group) == 'noise'
   
-with open('src/data/out_weighted_jaccard/evaluation/evaluation.txt', 'w') as out, open('src/data/out_weighted_jaccard/evaluation/number_groups.txt', 'w') as num_groups_out:
+with open(f'{output_base_dir}/evaluation/evaluation.txt', 'w') as out, open(f'{output_base_dir}/evaluation/number_groups.txt', 'w') as num_groups_out:
 # with open('src/data/out/evaluation2/evaluation.txt', 'w') as out, open('src/data/out/evaluation2/number_groups.txt', 'w') as num_groups_out:
   out.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1,groups,meta_alerts,reduction,groups_alerts,meta_alerts_alerts,reduction_alerts,avg_ratio,runtime\n')
   num_groups_out.write('threshold,delta,file,num_groups\n')
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple']
 
-  groups_dict = read_input.read_input(files, deltas, input_type)
+  groups_dict = read_input.read_input(files, deltas, input_type, use_field_weights=jaccard_weights)
   for threshold in thresholds:
     min_alert_match_similarity_val = min_alert_match_similarity
     if min_alert_match_similarity_val is None:

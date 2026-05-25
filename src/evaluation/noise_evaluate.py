@@ -22,10 +22,16 @@ w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 train_only_same_labels = True
 min_alert_match_similarity = None # Set to None to use threshold
 min_group_match_similarity = 0.1
+jaccard_weights = False
+
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
 
 noises = [0.0, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # Avg number of false alarms per minute
 
-with open('src/data/out_weighted_jaccard/noise_50_05/sim_list.txt', 'w') as sim_out, open('src/data/out_weighted_jaccard/noise_50_05/noise.txt', 'w') as cross_corr, open('src/data/out_weighted_jaccard/noise_50_05/reductions.txt', 'w') as reduct, open('src/data/out_weighted_jaccard/noise_50_05/noise_number_groups.txt', 'w') as num_groups_out:
+with open(f'{output_base_dir}/noise/sim_list.txt', 'w') as sim_out, open(f'{output_base_dir}/noise/noise.txt', 'w') as cross_corr, open(f'{output_base_dir}/noise/reductions.txt', 'w') as reduct, open(f'{output_base_dir}/noise/noise_number_groups.txt', 'w') as num_groups_out:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,noise,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
@@ -33,7 +39,7 @@ with open('src/data/out_weighted_jaccard/noise_50_05/sim_list.txt', 'w') as sim_
   num_groups_out.write('threshold,delta,file,num_groups,noise\n')
   for noise in noises:
     print('Now call read_input with noise ' + str(noise))
-    groups_dict = read_input.read_input(files, deltas, input_type, noise)
+    groups_dict = read_input.read_input(files, deltas, input_type, noise, use_field_weights=jaccard_weights)
 
     min_alert_match_similarity_val = min_alert_match_similarity
     if min_alert_match_similarity_val is None:
@@ -176,7 +182,7 @@ with open('src/data/out_weighted_jaccard/noise_50_05/sim_list.txt', 'w') as sim_
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(noise) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('src/data/out_weighted_jaccard/noise_50_05/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open(f'{output_base_dir}/noise/attack_similarities_matrix_{str(threshold).replace(".", "_")}.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -190,7 +196,7 @@ with open('src/data/out_weighted_jaccard/noise_50_05/sim_list.txt', 'w') as sim_
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('src/data/out_weighted_jaccard/noise_50_05/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open(f'{output_base_dir}/noise/confusion_matrix_{str(threshold).replace(".", "_")}.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','

@@ -23,10 +23,16 @@ train_only_same_labels = True
 min_alert_match_similarity = None # Set to None to use threshold
 min_group_match_similarity = 0.1
 partial = False
+jaccard_weights = False
 
-groups_dict = read_input.read_input(files, deltas, input_type)
+if jaccard_weights:
+    output_base_dir = 'src/data/out_weighted_jaccard'
+else:
+    output_base_dir = 'src/data/out_unweighted_jaccard'
 
-with open('src/data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('src/data/out/cross_validation/cross_corr.txt', 'w') as cross_corr, open('src/data/out/cross_validation/reductions.txt', 'w') as reduct:
+groups_dict = read_input.read_input(files, deltas, input_type, use_field_weights=jaccard_weights)
+
+with open(f'{output_base_dir}/cross_validation/sim_list.txt', 'w') as sim_out, open(f'{output_base_dir}/cross_validation/cross_corr.txt', 'w') as cross_corr, open(f'{output_base_dir}/cross_validation/reductions.txt', 'w') as reduct:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
@@ -162,7 +168,7 @@ with open('src/data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('s
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('src/data/out_weighted_jaccard/cross_validation/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open(f'{output_base_dir}/cross_validation/attack_similarities_matrix_{str(threshold).replace(".", "_")}.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -176,7 +182,7 @@ with open('src/data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('s
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('src/data/out_weighted_jaccard/cross_validation/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open(f'{output_base_dir}/cross_validation/confusion_matrix_{str(threshold).replace(".", "_")}.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','
