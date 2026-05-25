@@ -8,7 +8,7 @@ from clustering import time_delta_group
 from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 
-files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
+files = [['src/data/ossec/ossec_cup.json', 'src/data/aminer/aminer_cup.txt'], ['src/data/ossec/ossec_onion.json', 'src/data/aminer/aminer_onion.txt'], ['src/data/ossec/ossec_insect.json', 'src/data/aminer/aminer_insect.txt'], ['src/data/ossec/ossec_spiral.json', 'src/data/aminer/aminer_spiral.txt']]
 input_type = None
 deltas = [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] #[0.5, 5, 50] # [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # seconds
 thresholds =  [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
@@ -26,7 +26,7 @@ partial = False
 
 groups_dict = read_input.read_input(files, deltas, input_type)
 
-with open('data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('data/out/cross_validation/cross_corr.txt', 'w') as cross_corr, open('data/out/cross_validation/reductions.txt', 'w') as reduct:
+with open('src/data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('src/data/out/cross_validation/cross_corr.txt', 'w') as cross_corr, open('src/data/out/cross_validation/reductions.txt', 'w') as reduct:
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple', 'noise']
   cross_corr.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1\n')
   sim_out.write('threshold,delta,label,prediction,correct,group_id,similarity\n')
@@ -162,7 +162,7 @@ with open('data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('data/
         cross_corr.write(str(threshold) + ',' + str(delta) + ',' + str(l) + ',' + str(tp[delta][l]) + ',' + str(fp[delta][l]) + ',' + str(fn[delta][l]) + ',' + str(tn[delta][l]) + ',' + str(tpr) + ',' + str(fpr) + ',' + str(prec) + ',' + str(f1) + '\n')
 
     # rows = actual, columns = prediction
-    with open('data/out/cross_validation/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
+    with open('src/data/out_weighted_jaccard/cross_validation/attack_similarities_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as similarities_out:
       similarities_str = ''
       for attack in similarities_matrix:
         similarities_str += str(attack) + ','
@@ -176,7 +176,7 @@ with open('data/out/cross_validation/sim_list.txt', 'w') as sim_out, open('data/
         similarities_str = similarities_str[:-1] + '\n'
       similarities_out.write(similarities_str)
 
-    with open('data/out/cross_validation/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
+    with open('src/data/out_weighted_jaccard/cross_validation/confusion_matrix_' + str(threshold).replace('.', '_') + '.txt', 'w') as confusion_out:
       confusion_str = ''
       for attack in confusion_matrix:
         confusion_str += str(attack) + ','

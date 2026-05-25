@@ -9,7 +9,7 @@ from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 import time
 
-files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
+files = [['src/data/ossec/ossec_cup.json', 'src/data/aminer/aminer_cup.txt'], ['src/data/ossec/ossec_onion.json', 'src/data/aminer/aminer_onion.txt'], ['src/data/ossec/ossec_insect.json', 'src/data/aminer/aminer_insect.txt'], ['src/data/ossec/ossec_spiral.json', 'src/data/aminer/aminer_spiral.txt']]
 input_type = None
 deltas = [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] #[0.5, 5, 50] # [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500] # seconds
 thresholds =  [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]#[0.2, 0.3, 0.4] # [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
@@ -30,8 +30,8 @@ def get_eval_label(group):
 def is_noise_group(group):
     return len(group.attacks) == 1 and get_eval_label(group) == 'noise'
   
-with open('data/out/evaluation_non_weghted/evaluation.txt', 'w') as out, open('data/out/evaluation_non_weghted/number_groups.txt', 'w') as num_groups_out:
-# with open('data/out/evaluation2/evaluation.txt', 'w') as out, open('data/out/evaluation2/number_groups.txt', 'w') as num_groups_out:
+with open('src/data/out_weighted_jaccard/evaluation/evaluation.txt', 'w') as out, open('src/data/out_weighted_jaccard/evaluation/number_groups.txt', 'w') as num_groups_out:
+# with open('src/data/out/evaluation2/evaluation.txt', 'w') as out, open('src/data/out/evaluation2/number_groups.txt', 'w') as num_groups_out:
   out.write('threshold,delta,attack,tp,fp,fn,tn,tpr,fpr,prec,f1,groups,meta_alerts,reduction,groups_alerts,meta_alerts_alerts,reduction_alerts,avg_ratio,runtime\n')
   num_groups_out.write('threshold,delta,file,num_groups\n')
   labels = ['nmap', 'nikto', 'vrfy', 'hydra', 'upload', 'exploit', 'non-attack', 'multiple']

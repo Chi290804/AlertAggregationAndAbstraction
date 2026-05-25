@@ -33,30 +33,24 @@ Phương pháp thực nghiệm gồm các bước chính:
 
 3. **Trừu tượng hóa thành meta-alert**
 
-   Các nhóm cảnh báo tương đồng được hợp nhất và biểu diễn dưới dạng meta-alert nhằm rút gọn số lượng cảnh báo cần trình bày cho chuyên gia phân tích.
+   Các nhóm cảnh báo tương đồng được hợp nhất và biểu diễn dưới dạng meta-alert.
 
 4. **Đánh giá thực nghiệm**
 
-   Kết quả được đánh giá trên các kịch bản dữ liệu khác nhau, bao gồm dữ liệu gốc và dữ liệu có mật độ cảnh báo cao/nhiễu.
+   Kết quả được đánh giá trên bộ dữ liệu được hình thành từ AIT LDS v1.1, gồm các cảnh báo dựa trên kịch bản tấn công chính, và kịch bản tăng số lượng cảnh báo.
 
-## 4. Cấu trúc thư mục
+## 4. Cách cài đặt
 
-```text
-AlertAggregationAndAbstraction/
-│
-├── data/
-│   ├── in/                  # Dữ liệu đầu vào
-│   ├── out/                 # Kết quả của phương pháp cải tiến
-│   └── out-ori/             # Kết quả của phương pháp gốc
-│
-├── src/                     # Mã nguồn chính
-│   ├── grouping/            # Các thuật toán gom nhóm cảnh báo
-│   ├── abstraction/         # Trừu tượng hóa và tạo meta-alert
-│   ├── evaluation/          # Đánh giá kết quả thực nghiệm
-│   └── utils/               # Các hàm hỗ trợ
-│
-├── notebooks/               # Notebook vẽ biểu đồ và phân tích kết quả
-│
-├── requirements.txt         # Danh sách thư viện Python cần cài đặt
-├── README.md                # Tài liệu hướng dẫn sử dụng
-└── .gitignore
+1. **Clone mã nguồn**
+```bash
+git clone https://github.com/Chi290804/AlertAggregationAndAbstraction.git
+cd AlertAggregationAndAbstraction
+```
+2. **Cài đặt thư viện**
+```bash
+pip install -r src/requirements.txt
+```
+Sau đó có thể bắt đầu chạy các file chính của mã nguồn, bắt đầu bằng 
+```bash
+python3 src/aggregate.py
+```

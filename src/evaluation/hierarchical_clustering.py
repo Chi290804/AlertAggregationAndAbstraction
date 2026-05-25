@@ -8,7 +8,7 @@ from clustering import time_delta_group
 from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 
-files = [['data/ossec/ossec_cup.json', 'data/aminer/aminer_cup.txt'], ['data/ossec/ossec_onion.json', 'data/aminer/aminer_onion.txt'], ['data/ossec/ossec_insect.json', 'data/aminer/aminer_insect.txt'], ['data/ossec/ossec_spiral.json', 'data/aminer/aminer_spiral.txt']]
+files = [['src/data/ossec/ossec_cup.json', 'src/data/aminer/aminer_cup.txt'], ['src/data/ossec/ossec_onion.json', 'src/data/aminer/aminer_onion.txt'], ['src/data/ossec/ossec_insect.json', 'src/data/aminer/aminer_insect.txt'], ['src/data/ossec/ossec_spiral.json', 'src/data/aminer/aminer_spiral.txt']]
 input_type = None
 deltas = [10] # seconds
 max_val_limit = 10
@@ -39,6 +39,6 @@ for file_group_index, delta_dicts in groups_dict.items():
 
 code = kb.hierarchical_clustering(labels=labels, min_alert_match_similarity=min_alert_match_similarity_val, max_val_limit=max_val_limit, min_key_occurrence=min_key_occurrence, min_val_occurrence=min_val_occurrence, early_stopping_threshold=0.0, w=None, alignment_weight=alignment_weight, bag_limit=2000)
 
-with open('data/out/hierarchical/hierarchical_clustering.R', 'w') as out:
+with open('src/data/out_weighted_jaccard/hierarchical/hierarchical_clustering.R', 'w') as out:
   out.write('library(data.tree)\nlibrary(yaml)\nlibrary(ggdendro)\nlibrary(treemap)\nlibrary(dendextend)\n\n')
   out.write(code)
