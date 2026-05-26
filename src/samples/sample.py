@@ -1,10 +1,14 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from preprocessing import label
 from preprocessing import read_input
 from clustering import time_delta_group
 from similarity import similarity
 from merging.objects import MetaAlert, MetaAlertManager, KnowledgeBase
 
-files = [['data/sample/test_cup.txt'], ['data/sample/test_spiral.txt']]
+files = [['src/data/sample/test_cup.txt'], ['src/data/sample/test_spiral.txt']]
 input_type = 'aminer' 
 deltas = [1, 10, 50, 100] # seconds
 threshold = 0.5
@@ -15,8 +19,8 @@ alignment_weight = 0.1
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity = None # Set to None to use threshold
 
-groups_dict = read_input.read_input(files, deltas, input_type)
-with open('data/out/sample/meta_alerts.txt', 'w') as out, open('data/out/sample/alerts.txt', 'w') as out_alerts:
+groups_dict = read_input.read_input(files, deltas, input_type, 0.0, 'delta', None, use_field_weights=True)
+with open('src/data/out_weighted_jaccard/sample/meta_alerts.txt', 'w') as out, open('src/data/out_weighted_jaccard/sample/alerts.txt', 'w') as out_alerts:
   min_alert_match_similarity_val = min_alert_match_similarity
   if min_alert_match_similarity_val is None:
     min_alert_match_similarity_val = threshold

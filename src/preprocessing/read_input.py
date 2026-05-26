@@ -96,10 +96,6 @@ def read_input(files, deltas, input_type, noise=0.0, group_strategy='delta', gro
         groups = time_delta_group.get_groups(alerts, timestamps, group_times)
 
         # Giai đoạn D - Denoise theo độ cô đặc (Cohesion-based Denoising)
-        # Vai trò: Ngay sau khi có `groups` cho mỗi `delta`, thực hiện tách nhóm
-        #         dựa trên cohesion nội dung bằng `split_groups_by_cohesion` (nếu có).
-        # Lý do: tránh "noise bridging" bởi các alert nhiễu xuất hiện ngẫu nhiên và
-        #       làm cầu nối giữa các cuộc tấn công khác nhau khi gom theo thời gian.
         if split_groups_by_cohesion is not None:
           try:
             t_denoise_start = time.perf_counter()

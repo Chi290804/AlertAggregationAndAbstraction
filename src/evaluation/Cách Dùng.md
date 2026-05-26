@@ -41,9 +41,3 @@
     - reductions.txt: reduction stats theo noise.  
     - noise_number_groups.txt: số nhóm theo file/delta/noise.  
     - attack_similarities_matrix_0_3.txt, confusion_matrix_0_3.txt: ma trận tương ứng cho threshold 0.3.
-
-**Ghi chú vận hành / cách dùng chung**  
-- Mỗi script có tham số/hard‑coded lists (files, deltas, thresholds, threshold mặc định, v.v.). Chỉnh trong file nếu muốn dải khác.  
-- Chạy từ thư mục gốc của project: `python evaluation/<tên_file>.py`.  
-- Các file output là CSV/plain text: dễ dùng để vẽ bằng Python (pandas/matplotlib/seaborn) hoặc R. Ma trận similarity có thể chuyển thành distance = 1 - similarity trước khi chạy MDS/clustering.  
-- Nếu cần, tôi có thể: (1) tạo script nhỏ để load & vẽ confusion matrix/attack similarities, (2) chuyển ma trận similarity sang định dạng distance và chạy MDS, hoặc (3) thêm CLI args vào các script để linh hoạt. Bạn muốn tôi làm mục nào tiếp theo?You've used 51% of your weekly rate limit. Your weekly rate limit will reset on April 27 at 7:00 AM. [Learn More](https://aka.ms/github-copilot-rate-limit-error)
