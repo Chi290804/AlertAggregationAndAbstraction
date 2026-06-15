@@ -20,10 +20,10 @@ alignment_weight = 0.1
 max_groups_per_meta_alert = 25
 w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0}
 min_alert_match_similarity = None # Set to None to use threshold
-jaccard_weights = False
+jaccard_weights = True
 
 if jaccard_weights:
-    output_base_dir = 'src/data/out_weighted_jaccard'
+    output_base_dir = 'src/data/out_weighted_jaccard_undelete_noise'
 else:
     output_base_dir = 'src/data/out_unweighted_jaccard'
 

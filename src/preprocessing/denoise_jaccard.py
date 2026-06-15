@@ -6,6 +6,9 @@ import logging
 from typing import Set, Tuple, List, Iterable
 from clustering.objects import Group
 import networkx as nx
+import csv
+import os
+from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # Biểu thức kiểm tra giá trị dạng hex/ngẫu nhiên
@@ -241,6 +244,98 @@ def build_field_weights(
         return compute_field_weights(alerts, min_weight=min_weight)
     return compute_uniform_field_weights(alerts)
 
+FIELD_WEIGHTS_CSV = Path(r"..\diagnostics\field_weights.csv")
+FIELD_WEIGHTS_CSV.parent.mkdir(parents=True, exist_ok=True)
+
+def export_field_weights_csv(
+    alerts: List[object],
+    field_weights: dict,
+    group_id,
+    group_size: int,
+    cohesion: float,
+    comparisons: int,
+    use_field_weights: bool,
+    threshold_min: float,
+    min_weight: float = 0.05
+):
+    """
+    Lưu bảng trọng số field của từng group ra CSV.
+
+    Đường dẫn output lấy từ biến môi trường FIELD_WEIGHTS_CSV.
+    Nếu không set biến này thì không lưu gì.
+    """
+
+    output_path = os.environ.get("FIELD_WEIGHTS_CSV")
+    if not output_path:
+        return
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    field_stats = {}
+
+    for alert in alerts:
+        kv = _get_key_values_for_alert(alert)
+
+        for field, values in kv.items():
+            if _should_exclude_key(field):
+                continue
+            if not values:
+                continue
+
+            rec = field_stats.setdefault(field, {
+                "distinct_values_set": set(),
+                "alerts_with_field": 0,
+                "total_values": 0,
+            })
+
+            rec["distinct_values_set"].update(values)
+            rec["alerts_with_field"] += 1
+            rec["total_values"] += len(values)
+
+    fieldnames = [
+        "group_id",
+        "group_size",
+        "cohesion",
+        "comparisons",
+        "threshold_min",
+        "use_field_weights",
+        "field",
+        "weight",
+        "distinct_values",
+        "alerts_with_field",
+        "coverage",
+        "total_values"
+    ]
+
+    file_exists = output_path.exists()
+
+    with open(output_path, "a", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+
+        if not file_exists:
+            writer.writeheader()
+
+        for field, stat in sorted(field_stats.items()):
+            distinct_values = len(stat["distinct_values_set"])
+            alerts_with_field = stat["alerts_with_field"]
+            coverage = alerts_with_field / group_size if group_size else 0.0
+
+            writer.writerow({
+                "group_id": group_id,
+                "group_size": group_size,
+                "cohesion": cohesion,
+                "comparisons": comparisons,
+                "threshold_min": threshold_min,
+                "use_field_weights": use_field_weights,
+                "field": field,
+                "weight": field_weights.get(field, min_weight),
+                "distinct_values": distinct_values,
+                "alerts_with_field": alerts_with_field,
+                "coverage": coverage,
+                "total_values": stat["total_values"],
+            })
+            
 def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_subgroup_size: int = 2, use_field_weights: bool = True) -> Tuple[List, List[object]]:
 
     new_groups: List = []
@@ -269,6 +364,17 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
         t0 = time.time()
         cohesion, comparisons = calculate_cohesion(grp, field_weights=field_weights, use_field_weights=use_field_weights)
 
+        export_field_weights_csv(
+            alerts=alerts,
+            field_weights=field_weights,
+            group_id=getattr(grp, "id", "?"),
+            group_size=n,
+            cohesion=cohesion,
+            comparisons=comparisons,
+            use_field_weights=use_field_weights,
+            threshold_min=threshold_min,
+            min_weight=0.05
+        )
         comparisons_total += comparisons
         t1 = time.time()
         # logger.info(f"Group {getattr(grp, 'id', '?')}: size={n}, cohesion={cohesion:.4f}, time={t1-t0:.2f}s, comps={comparisons}")
@@ -301,7 +407,11 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
                     a.noise = True
                     group_noise.append(a)
                     continue
-
+                # if m == 1:
+                #     gnew = Group()
+                #     gnew.add_to_group(chunk)
+                #     group_new_subgroups.append(gnew)
+                #     continue
                 Gnx = nx.Graph()
                 Gnx.add_nodes_from(range(m))
 
@@ -325,6 +435,11 @@ def split_groups_by_cohesion(groups: Iterable, threshold_min: float = 0.3, min_s
                         for a in comp_list:
                             a.noise = True
                             group_noise.append(a)
+                    # else:
+                    #     gnew = Group()
+                    #     gnew.add_to_group(comp_list)
+                    #     gnew.low_confidence = True
+                    #     group_new_subgroups.append(gnew)
 
         t_end = time.time()
         logger.info(f"Split group {getattr(grp, 'id', '?')}: orig={n}, subgroups={len(group_new_subgroups)}, noise={len(group_noise)}, comps={group_comparisons}, elapsed={t_end-t0:.2f}s")

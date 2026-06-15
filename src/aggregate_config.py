@@ -19,11 +19,11 @@ w = {'timestamp': 0, 'Timestamp': 0, 'timestamps': 0, 'Timestamps': 0} # Attribu
 # output_dir = 'src/data/out_weighted_jaccard/aggregate/meta_alerts.txt' # Directory where meta-alerts are stored.
 # output_alerts = True # Specifies whether alerts are printed to file.
 # output_alerts_dir = 'src/data/out_weighted_jaccard/aggregate/alerts.txt' # Directory where alerts from input files are stored. 
-jaccard_weights = False # Whether to use field weights in Jaccard similarity computation. If False, all fields have the same weight of 1.0, which is equivalent to regular Jaccard similarity.
+jaccard_weights = True # Whether to use field weights in Jaccard similarity computation. If False, all fields have the same weight of 1.0, which is equivalent to regular Jaccard similarity.
 if jaccard_weights:
-    output_base_dir = 'src/data/out_weighted_jaccard'
+    output_base_dir = 'src/data/out_weighted_jaccard_undelete_noise'
 else:
-    output_base_dir = 'src/data/out_unweighted_jaccard'
+    output_base_dir = 'src/data/out_weighted_jaccard_undelete_noise'
 
 output_dir = f'{output_base_dir}/aggregate/meta_alerts.txt'
 output_alerts = True

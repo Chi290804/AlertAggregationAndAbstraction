@@ -1,7 +1,3 @@
-**Tóm tắt nhanh**  
-- Hoàn tất: liệt kê + đọc tất cả file trong thư mục evaluation. Dưới đây là danh sách file, mô tả ngắn, và các output thực tế (file có trong workspace) + cách dùng.
-
-**File & cách dùng**
 - **cross_validation:** cross_validation.py  
   - Mô tả: Cross‑validation (leave‑one‑out) giữa các bộ dữ liệu; huấn luyện MetaAlert từ các file khác và đánh giá file bị bỏ lại.  
   - Chạy: `python evaluation/cross_validation.py` (chạy từ thư mục gốc).  
